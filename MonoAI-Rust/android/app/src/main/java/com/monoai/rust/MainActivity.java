@@ -1064,7 +1064,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 String raw = RustBridge.dispatch(reqJson);
-                JSONObject resp = new JSONObject(raw != null ? raw : "{"ok":false,"error":"Empty Rust response"}");
+               JSONObject resp = new JSONObject(raw != null ? raw : "{\"ok\":false,\"error\":\"Empty Rust response\"}");
                 runOnUiThread(() -> {
                     if (resp.has("state")) {
                         JSONObject st = resp.optJSONObject("state");
