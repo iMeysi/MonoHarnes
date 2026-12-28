@@ -1,0 +1,3539 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#050506" />
+<title>MonoAI Harness</title>
+<style>
+  :root {
+    --bg-base: #050506;
+    --bg-elevated: #0b0b0e;
+    --bg-card: rgba(20, 20, 25, 0.86);
+    --bg-strong: rgba(26, 26, 32, 0.94);
+    --glass-hover: rgba(255, 255, 255, 0.06);
+    --glass-active: rgba(255, 255, 255, 0.12);
+    --border-subtle: rgba(255, 255, 255, 0.085);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --text-primary: #ececef;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --accent: #e4e4e7;
+    --accent-fg: #09090b;
+    --code-bg: #09090c;
+    --ok: #4ade80;
+    --ok-bg: rgba(74, 222, 128, 0.11);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.12);
+    --err: #f87171;
+    --err-bg: rgba(248, 113, 113, 0.12);
+    --ease-silky: cubic-bezier(0.22, 1, 0.36, 1);
+    --sidebar-w: 256px;
+    --ide-w: 420px;
+    --font-sans: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-serif: Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Ambient Effects Canvas */
+  #fxCanvas {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    transition: opacity 0.45s var(--ease-silky);
+  }
+  body.fx-on #fxCanvas { opacity: 1; }
+  .ambient-glow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(620px 380px at 50% 8%, rgba(255, 255, 255, 0.04), transparent 72%),
+      radial-gradient(480px 340px at 86% 88%, rgba(161, 161, 170, 0.03), transparent 72%);
+  }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.13); border-radius: 99px; }
+
+  /* LAUNCH SPLASH OVERLAY */
+  #splash {
+    position: fixed;
+    inset: 0;
+    background: #050506;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    transition: opacity 0.36s var(--ease-silky), transform 0.36s var(--ease-silky);
+  }
+  #splash.hide { opacity: 0; transform: scale(1.03); pointer-events: none; }
+  .splash-badge {
+    width: 98px;
+    height: 98px;
+    border-radius: 50%;
+    background: #0d0d11;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 0 60px rgba(228, 228, 236, 0.12);
+    display: grid;
+    place-items: center;
+    animation: splashPop 0.72s var(--ease-silky) both;
+  }
+  .splash-path {
+    stroke-dasharray: 460;
+    stroke-dashoffset: 460;
+    animation: traceLogo 0.85s var(--ease-silky) forwards;
+  }
+  .splash-title {
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: fadeUp 0.42s var(--ease-silky) 0.24s forwards;
+  }
+  .splash-sub {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 3px;
+    color: var(--text-secondary);
+    opacity: 0;
+    transform: translateY(8px);
+    animation: fadeUp 0.38s var(--ease-silky) 0.34s forwards;
+  }
+  @keyframes traceLogo { to { stroke-dashoffset: 0; } }
+  @keyframes splashPop { from { transform: scale(0.86); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+  @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+  /* BALANCED OUTER FRAME */
+  .app-shell {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    padding: 8px 10px;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .mobile-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.68);
+    backdrop-filter: blur(4px);
+    z-index: 45;
+  }
+  .mobile-backdrop.open { display: block; }
+
+  /* SIDEBAR */
+  .sidebar {
+    width: var(--sidebar-w);
+    min-width: var(--sidebar-w);
+    height: 100%;
+    background: rgba(11, 11, 14, 0.92);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    transition: margin 0.25s var(--ease-silky), transform 0.25s var(--ease-silky), opacity 0.2s ease;
+    z-index: 50;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .sidebar.collapsed { margin-inline-start: calc((var(--sidebar-w) + 8px) * -1); opacity: 0; pointer-events: none; }
+
+  .sb-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 13px 8px;
+    gap: 8px;
+  }
+  .brand-row { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .brand-name { font-family: var(--font-serif); font-size: 18px; font-weight: 600; }
+  .brand-tag {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text-secondary);
+    letter-spacing: 0.6px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.16s var(--ease-silky);
+    flex-shrink: 0;
+  }
+  .icon-btn:hover { background: var(--glass-hover); color: var(--text-primary); border-color: var(--border-subtle); }
+  .icon-btn:active { transform: scale(0.93); }
+  .icon-btn.bordered { background: rgba(255, 255, 255, 0.035); border-color: var(--border-subtle); }
+  .icon-btn.active { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-strong); }
+
+  .new-chat-btn {
+    margin: 2px 11px 8px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 11px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.6px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: all 0.16s var(--ease-silky);
+  }
+  .new-chat-btn:hover { background: rgba(255, 255, 255, 0.10); border-color: var(--border-strong); }
+  .new-chat-btn:active { transform: scale(0.97); }
+
+  .sb-nav { padding: 0 9px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    height: 33px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12.6px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    width: 100%;
+    transition: all 0.15s var(--ease-silky);
+  }
+  .nav-item:hover { background: var(--glass-hover); color: var(--text-primary); }
+  .nav-item.active { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-subtle); font-weight: 500; }
+  .nav-badge {
+    margin-inline-start: auto;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+  }
+
+  .sb-split { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 9px; overflow: hidden; }
+  .sb-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.11), transparent); margin: 5px 2px; flex-shrink: 0; }
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 5px;
+    font-size: 10.2px;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .mini-pill {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    transition: all 0.15s var(--ease-silky);
+    white-space: nowrap;
+  }
+  .mini-pill:hover { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-strong); }
+  .mini-pill:active { transform: scale(0.95); }
+  .mini-pill.ok { border-color: rgba(74, 222, 128, 0.35); color: var(--ok); background: var(--ok-bg); }
+  .mini-pill.err { border-color: rgba(248, 113, 113, 0.35); color: var(--err); background: var(--err-bg); }
+
+  .sec-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+  .sb-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6.5px 8px;
+    border-radius: 9px;
+    color: var(--text-secondary);
+    font-size: 12.4px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.14s var(--ease-silky);
+  }
+  .sb-item:hover { background: var(--glass-hover); color: var(--text-primary); }
+  .sb-item.active { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-subtle); }
+  .sb-item-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .sb-item-meta { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+  .sb-item-acts { display: flex; gap: 2px; opacity: 0; transition: opacity 0.14s; }
+  .sb-item:hover .sb-item-acts, .sb-item.active .sb-item-acts { opacity: 1; }
+  .act-mini {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 5px;
+    font-size: 11px;
+  }
+  .act-mini:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.08); }
+  .act-mini.del:hover { color: var(--err); background: var(--err-bg); }
+
+  .sb-footer {
+    padding: 9px 11px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #3f3f46, #18181b);
+    border: 1px solid var(--border-strong);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  /* MAIN AREA */
+  .main-area {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: rgba(8, 8, 10, 0.80);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+  }
+
+  .top-bar {
+    height: 52px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(10, 10, 13, 0.78);
+    backdrop-filter: blur(14px);
+    flex-shrink: 0;
+  }
+  .top-left, .top-right { display: flex; align-items: center; gap: 6px; }
+  .top-center { flex: 1; display: flex; justify-content: center; min-width: 0; }
+
+  .core-pill {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: all 0.16s var(--ease-silky);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .core-pill:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .core-pill:active { transform: scale(0.96); }
+  .core-pill strong { color: var(--text-primary); font-weight: 600; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px rgba(74, 222, 128, 0.55); flex-shrink: 0; }
+  .status-dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(251, 191, 36, 0.55); }
+
+  /* PROJECT TOP BAR */
+  .project-top-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 14px;
+    gap: 8px;
+    background: rgba(14, 14, 18, 0.84);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .project-top-bar.visible { display: flex; }
+  .ptb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ptb-select {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+  }
+  .ptb-select option { background: #141418; color: #ececef; }
+
+  .view-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+  .view-pane.active { display: flex; animation: tabIn 0.22s var(--ease-silky); }
+  @keyframes tabIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* CENTER CHAT */
+  .chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    scroll-behavior: smooth;
+  }
+  .chat-container { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 16px; }
+
+  /* CENTERED FLOATING WELCOME HERO */
+  .welcome-wrap {
+    flex: 1;
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 14px;
+    animation: heroIn 0.44s var(--ease-silky);
+  }
+  @keyframes heroIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+  .hero-badge {
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 0 42px rgba(228, 228, 236, 0.07);
+    display: grid;
+    place-items: center;
+    margin-bottom: 14px;
+    animation: heroFloat 3.4s ease-in-out infinite;
+  }
+  @keyframes heroFloat {
+    0%, 100% { transform: translateY(-4px) scale(0.99); }
+    50% { transform: translateY(4px) scale(1.015); }
+  }
+  .welcome-title { font-family: var(--font-serif); font-size: clamp(25px, 4vw, 34px); font-weight: 600; margin-bottom: 8px; }
+  .welcome-sub { font-size: 13px; color: var(--text-secondary); max-width: 480px; line-height: 1.65; margin-bottom: 20px; }
+
+  .chips-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .chip {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12.2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.16s var(--ease-silky);
+  }
+  .chip:hover { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-strong); transform: translateY(-1.5px); }
+  .chip:active { transform: scale(0.95); }
+
+  .proj-home-chats { width: 100%; max-width: 640px; margin-top: 22px; text-align: start; }
+
+  /* MESSAGES */
+  .msg-row { width: 100%; display: flex; flex-direction: column; animation: msgIn 0.24s var(--ease-silky); }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .msg-row.user { align-items: flex-end; }
+
+  .user-bubble {
+    max-width: 84%;
+    padding: 10px 15px;
+    border-radius: 20px 20px 6px 20px;
+    background: rgba(34, 34, 41, 0.92);
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  html[dir="rtl"] .user-bubble { border-radius: 20px 20px 20px 6px; }
+
+  .asst-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; flex-wrap: wrap; }
+  .asst-brand { font-family: var(--font-serif); font-size: 14px; font-weight: 600; }
+  .mode-badge {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .asst-actions { margin-inline-start: auto; display: flex; gap: 4px; }
+
+  /* THINKING WAVE CARD */
+  .think-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-radius: 13px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    width: fit-content;
+  }
+  .pulse-logo { animation: logoPulse 1.4s ease-in-out infinite; }
+  @keyframes logoPulse { 0%, 100% { opacity: 0.38; transform: scale(0.95); } 50% { opacity: 1; transform: scale(1.04); } }
+  .dots-wave { display: inline-flex; align-items: center; gap: 5px; height: 16px; }
+  .dots-wave i {
+    display: block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    animation: dotBounce 1.15s ease-in-out infinite;
+  }
+  .dots-wave i:nth-child(2) { animation-delay: 0.16s; }
+  .dots-wave i:nth-child(3) { animation-delay: 0.32s; }
+  @keyframes dotBounce {
+    0%, 80%, 100% { transform: translateY(0) scale(0.85); opacity: 0.35; }
+    40% { transform: translateY(-4.5px) scale(1.18); opacity: 1; }
+  }
+
+  /* REASONING / THOUGHT BOX */
+  .thought-box {
+    margin-bottom: 8px;
+    border-radius: 11px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.025);
+    overflow: hidden;
+  }
+  .thought-toggle {
+    width: 100%;
+    padding: 7px 11px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.6px;
+    display: flex;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .thought-content {
+    display: none;
+    padding: 8px 11px 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    font-size: 12.2px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+  }
+  .thought-box.open .thought-content { display: block; }
+
+  /* TOOL CARDS & DIFFS */
+  .tool-card {
+    border-radius: 11px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(14, 14, 18, 0.92);
+    margin-bottom: 7px;
+    overflow: hidden;
+  }
+  .tool-card.ok { border-color: rgba(74, 222, 128, 0.28); }
+  .tool-card.err { border-color: rgba(248, 113, 113, 0.35); }
+  .tool-card.pending { border-color: rgba(251, 191, 36, 0.42); }
+  .tool-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7.5px 11px;
+    font-family: var(--font-mono);
+    font-size: 11.2px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .tool-badge { padding: 2px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); color: var(--text-primary); font-size: 9.8px; text-transform: uppercase; }
+  .tool-body {
+    display: none;
+    padding: 8px 10px;
+    background: #070709;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-family: var(--font-mono);
+    font-size: 11.4px;
+    line-height: 1.5;
+    max-height: 240px;
+    overflow: auto;
+    white-space: pre-wrap;
+    direction: ltr;
+    text-align: left;
+    color: var(--text-secondary);
+  }
+  .tool-card.open .tool-body { display: block; }
+  .diff-line { display: block; padding: 0 5px; }
+  .diff-add { background: rgba(74, 222, 128, 0.13); color: #86efac; }
+  .diff-del { background: rgba(248, 113, 113, 0.13); color: #fca5a5; }
+  .diff-ctx { color: var(--text-muted); }
+
+  /* MARKDOWN & CODE BLOCKS */
+  .asst-body { font-size: 14px; line-height: 1.72; color: var(--text-primary); word-break: break-word; }
+  .asst-body p { margin: 0 0 8px; }
+  .asst-body p:last-child { margin-bottom: 0; }
+  .asst-body h1, .asst-body h2, .asst-body h3 { margin: 12px 0 6px; color: #fff; font-weight: 600; }
+  .asst-body ul, .asst-body ol { margin: 5px 0 8px 20px; }
+  .asst-body code { font-family: var(--font-mono); font-size: 0.87em; background: rgba(255, 255, 255, 0.08); padding: 1.5px 5px; border-radius: 5px; }
+  .asst-body blockquote { border-inline-start: 3px solid var(--border-strong); padding-inline-start: 11px; color: var(--text-secondary); margin: 7px 0; }
+  .asst-body pre {
+    margin: 9px 0;
+    border-radius: 12px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-subtle);
+    overflow: hidden;
+    direction: ltr;
+    text-align: left;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5.5px 11px;
+    background: rgba(255, 255, 255, 0.035);
+    border-bottom: 1px solid var(--border-subtle);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .asst-body pre code { display: block; padding: 11px; background: transparent; overflow-x: auto; font-size: 12.2px; line-height: 1.52; }
+  .caret { display: inline-block; margin-inline-start: 2px; animation: blink 0.85s infinite; }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+  .turn-footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+
+  /* COMPOSER */
+  .composer-outer {
+    padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .composer-box {
+    width: 100%;
+    max-width: 760px;
+    background: var(--bg-strong);
+    backdrop-filter: blur(22px);
+    border: 1px solid var(--border-strong);
+    border-radius: 20px;
+    padding: 11px 12px 9px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    position: relative;
+    transition: border-color 0.18s var(--ease-silky);
+  }
+  .composer-box:focus-within { border-color: rgba(255, 255, 255, 0.34); }
+
+  .pending-files { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  .pending-files:empty { display: none; }
+
+  .composer-input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 14.2px;
+    line-height: 1.55;
+    resize: none;
+    outline: none;
+    min-height: 28px;
+    max-height: 155px;
+  }
+  .composer-input::placeholder { color: var(--text-muted); }
+
+  .composer-bar { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+  .controls-tray {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .controls-tray::-webkit-scrollbar { display: none; }
+
+  .seg-switch {
+    display: inline-flex;
+    padding: 2.5px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+  .seg-btn {
+    height: 27px;
+    padding: 0 10px;
+    border-radius: 7.5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11.4px;
+    cursor: pointer;
+    transition: all 0.15s var(--ease-silky);
+    white-space: nowrap;
+  }
+  .seg-btn.active { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-subtle); font-weight: 600; }
+
+  .pill-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.15s var(--ease-silky);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .pill-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn.active { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-strong); }
+  .pill-num { font-family: var(--font-mono); font-size: 10.6px; color: var(--text-primary); background: rgba(255, 255, 255, 0.09); padding: 1px 5px; border-radius: 5px; }
+
+  .send-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    border: none;
+    background: var(--accent);
+    color: var(--accent-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.16s var(--ease-silky);
+  }
+  .send-btn.dim { opacity: 0.42; transform: scale(0.95); }
+  .send-btn.stop { background: var(--err-bg); color: var(--err); border: 1px solid rgba(248, 113, 113, 0.45); opacity: 1; transform: none; }
+  .send-btn:active { transform: scale(0.92); }
+
+  /* EFFORT POPOVER (1x..10x) */
+  .effort-popover {
+    display: none;
+    position: absolute;
+    inset-inline-end: 10px;
+    bottom: calc(100% + 8px);
+    width: 248px;
+    background: rgba(16, 16, 20, 0.98);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+    z-index: 65;
+  }
+  .effort-popover.open { display: block; animation: tabIn 0.16s var(--ease-silky); }
+  .effort-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 8px 0 10px; }
+  .effort-opt {
+    height: 29px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11.4px;
+    cursor: pointer;
+  }
+  .effort-opt.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700; }
+
+  /* SLASH MENU */
+  .slash-menu {
+    display: none;
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(100% + 8px);
+    background: rgba(15, 15, 19, 0.98);
+    border: 1px solid var(--border-strong);
+    border-radius: 13px;
+    padding: 6px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+    z-index: 65;
+  }
+  .slash-menu.open { display: block; }
+  .slash-item { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; }
+  .slash-item:hover { background: var(--glass-active); }
+
+  /* RIGHT IDE DRAWER */
+  .ide-pane {
+    width: var(--ide-w);
+    min-width: 340px;
+    height: 100%;
+    background: rgba(11, 11, 14, 0.94);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .ide-pane.hidden-desktop { display: none; }
+  .ide-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    overflow-x: auto;
+  }
+  .ide-tab {
+    height: 29px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11.8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ide-tab.active { background: var(--glass-active); color: var(--text-primary); border-color: var(--border-subtle); }
+  .ide-panel { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+  .ide-panel.active { display: flex; }
+  .ide-subbar { padding: 7px 10px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .file-strip { max-height: 122px; overflow-y: auto; padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); background: #070709; display: flex; flex-direction: column; gap: 2px; }
+  .file-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; font-family: var(--font-mono); font-size: 11.4px; color: var(--text-secondary); cursor: pointer; }
+  .file-row.active { background: var(--glass-active); color: var(--text-primary); }
+  .code-ed {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #070709;
+    color: #e4e4e7;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    padding: 10px 12px;
+    resize: none;
+    outline: none;
+    direction: ltr;
+  }
+  .lint-bar { padding: 6px 10px; border-top: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 10.8px; display: flex; justify-content: space-between; color: var(--text-muted); }
+  .preview-frame { flex: 1; width: 100%; border: none; background: #fff; min-height: 0; }
+  .console-box { height: 130px; border-top: 1px solid var(--border-subtle); background: #070709; overflow-y: auto; padding: 6px 10px; font-family: var(--font-mono); font-size: 11px; direction: ltr; }
+
+  /* FULL PAGE GRID VIEWS */
+  .page-scroll { flex: 1; overflow-y: auto; padding: 20px; }
+  .page-inner { max-width: 860px; margin: 0 auto; }
+  .page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .page-title { font-family: var(--font-serif); font-size: 24px; font-weight: 500; }
+  .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 11px; }
+  .glass-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 14px; display: flex; flex-direction: column; gap: 7px; transition: all 0.16s var(--ease-silky); }
+  .glass-card:hover { border-color: var(--border-strong); }
+
+  .primary-btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 11px;
+    border: none;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-family: inherit;
+    font-size: 12.4px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .secondary-btn {
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 11px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  /* SWITCH */
+  .switch {
+    width: 44px;
+    height: 24px;
+    border-radius: 99px;
+    background: #27272e;
+    border: 1px solid var(--border-subtle);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.22s var(--ease-silky);
+    flex-shrink: 0;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    transition: transform 0.22s var(--ease-silky), background 0.22s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(20px); background: var(--accent-fg); }
+
+  /* MODALS */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px);
+    z-index: 120;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 540px;
+    max-height: 88vh;
+    background: #101014;
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+    animation: tabIn 0.18s var(--ease-silky);
+  }
+  .modal-head { padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 14.5px; }
+  .modal-body { padding: 15px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; }
+  .modal-foot { padding: 11px 16px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end; gap: 8px; }
+  .field-lbl { font-size: 11.6px; color: var(--text-secondary); display: block; margin-bottom: 5px; }
+  .glass-inp, .glass-sel, .glass-ta {
+    width: 100%;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    padding: 9px 11px;
+    outline: none;
+  }
+  .glass-sel option { background: #141418; color: #ececef; }
+  .model-chip {
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11.2px;
+    cursor: pointer;
+    text-align: left;
+    direction: ltr;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .model-chip.sel { border-color: rgba(74, 222, 128, 0.5); background: var(--ok-bg); color: var(--ok); }
+  .status-box { padding: 8px 11px; border-radius: 10px; font-size: 12px; border: 1px solid var(--border-subtle); background: rgba(255, 255, 255, 0.04); color: var(--text-secondary); display: none; }
+  .status-box.show { display: block; }
+  .status-box.ok { border-color: rgba(74, 222, 128, 0.35); background: var(--ok-bg); color: #bbf7d0; }
+  .status-box.err { border-color: rgba(248, 113, 113, 0.4); background: var(--err-bg); color: #fecaca; }
+
+  /* MOBILE BOTTOM NAV */
+  .bottom-nav {
+    display: none;
+    height: 58px;
+    padding: 5px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: rgba(11, 11, 14, 0.96);
+    border-top: 1px solid var(--border-subtle);
+    align-items: center;
+    justify-content: space-around;
+    flex-shrink: 0;
+  }
+  .bnav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 10.2px;
+    cursor: pointer;
+  }
+  .bnav-pill {
+    width: 44px;
+    height: 26px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    transition: all 0.2s var(--ease-silky);
+  }
+  .bnav-item.active { color: var(--text-primary); font-weight: 600; }
+  .bnav-item.active .bnav-pill { background: var(--glass-active); border: 1px solid var(--border-subtle); }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(18px);
+    background: #18181e;
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+    padding: 8px 15px;
+    border-radius: 99px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.22s var(--ease-silky);
+    z-index: 300;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* MOBILE RESPONSIVE (phones & Android WebView) */
+  @media (max-width: 980px) {
+    .app-shell { padding: 6px; gap: 0; }
+    .main-area { border-radius: 14px; }
+    .sidebar {
+      position: fixed;
+      top: 6px;
+      bottom: 6px;
+      left: 6px;
+      height: auto;
+      margin: 0 !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      transform: translateX(-115%);
+      box-shadow: 12px 0 40px rgba(0, 0, 0, 0.8);
+    }
+    html[dir="rtl"] .sidebar { left: auto; right: 6px; transform: translateX(115%); }
+    .sidebar.mobile-open { transform: translateX(0) !important; }
+
+    .ide-pane {
+      position: fixed;
+      top: 6px;
+      bottom: 6px;
+      right: 6px;
+      width: min(460px, calc(100vw - 12px));
+      min-width: 0;
+      height: auto;
+      display: flex !important;
+      transform: translateX(115%);
+      transition: transform 0.25s var(--ease-silky);
+      box-shadow: -12px 0 40px rgba(0, 0, 0, 0.8);
+      z-index: 55;
+    }
+    html[dir="rtl"] .ide-pane { right: auto; left: 6px; transform: translateX(-115%); }
+    .ide-pane.mobile-open { transform: translateX(0) !important; }
+
+    .chat-scroll { padding: 14px 12px; }
+    .composer-outer { padding: 6px 10px 9px; }
+    .composer-box { border-radius: 18px; padding: 9px 10px 8px; }
+    .bottom-nav { display: flex; }
+    .sb-item-acts { opacity: 1; }
+    .user-bubble { max-width: 90%; }
+  }
+</style>
+</head>
+<body class="fx-on">
+<canvas id="fxCanvas"></canvas>
+<div class="ambient-glow"></div>
+
+<!-- LAUNCH SPLASH -->
+<div id="splash">
+  <div class="splash-badge">
+    <svg width="56" height="56" viewBox="0 0 100 100" fill="none">
+      <path class="splash-path" d="M 66.5,49.5 C 59,56 42,74 31,82 C 21,88 13,77 20,65 C 29,48 41,25 46,17 C 48.5,13 51.5,13 54,17 C 59,25 71,48 80,65 C 87,77 79,88 69,82 C 58,74 41,56 33.5,49.5" stroke="#ECECEF" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </div>
+  <div class="splash-title">MonoAI</div>
+  <div class="splash-sub">HARNESS</div>
+</div>
+
+<div class="app-shell">
+  <div id="mobileBackdrop" class="mobile-backdrop" onclick="closeMobileDrawers()"></div>
+
+  <!-- LEFT SIDEBAR -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sb-header">
+      <div class="brand-row" onclick="startNewChat(true)">
+        <svg width="21" height="21" viewBox="0 0 100 100" fill="none">
+          <path d="M 66.5,49.5 C 59,56 42,74 31,82 C 21,88 13,77 20,65 C 29,48 41,25 46,17 C 48.5,13 51.5,13 54,17 C 59,25 71,48 80,65 C 87,77 79,88 69,82 C 58,74 41,56 33.5,49.5" stroke="#ECECEF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="brand-name">MonoAI</span>
+        <span class="brand-tag">HARNESS</span>
+      </div>
+      <button class="icon-btn" title="Sidebar" onclick="toggleSidebar()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      </button>
+    </div>
+
+    <button class="new-chat-btn" onclick="startNewChat(false)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span id="newChatLbl">New Chat</span>
+    </button>
+
+    <nav class="sb-nav">
+      <button class="nav-item" onclick="openSearchModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+        <span data-i18n="search">Search</span>
+        <span class="nav-badge">Ctrl+K</span>
+      </button>
+      <button class="nav-item active" id="nav-harness" onclick="switchView('harness')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        <span data-i18n="harness">Code Harness</span>
+      </button>
+      <button class="nav-item" id="nav-simple" onclick="switchView('simple')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span data-i18n="simple">Simple Chat</span>
+      </button>
+      <button class="nav-item" id="nav-projects" onclick="switchView('projects')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+        <span data-i18n="projects">Projects</span>
+      </button>
+      <button class="nav-item" id="nav-library" onclick="switchView('library')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span data-i18n="library">Library</span>
+      </button>
+      <button class="nav-item" id="nav-plugins" onclick="switchView('plugins')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2v6"/><path d="M8 6v4"/><path d="M16 6v4"/><rect x="6" y="10" width="12" height="6" rx="3"/><path d="M12 16v6"/></svg>
+        <span data-i18n="plugins">Plugins</span>
+      </button>
+    </nav>
+
+    <div class="sb-split">
+      <div style="max-height:36%;display:flex;flex-direction:column;min-height:0;">
+        <div class="sec-head">
+          <span data-i18n="projects">Projects</span>
+          <button class="mini-pill" onclick="openProjectModal()">+ New</button>
+        </div>
+        <div id="sbProjects" class="sec-list"></div>
+      </div>
+
+      <div class="sb-divider"></div>
+
+      <div style="flex:1;display:flex;flex-direction:column;min-height:0;">
+        <div class="sec-head">
+          <span id="sbChatsHeading">Chats</span>
+          <button class="mini-pill" onclick="startNewChat(true)">+ Chat</button>
+        </div>
+        <div id="sbChats" class="sec-list"></div>
+      </div>
+    </div>
+
+    <div class="sb-footer">
+      <div class="avatar">M</div>
+      <div style="flex:1;min-width:0;cursor:pointer;" onclick="openSettingsModal()">
+        <div style="font-size:12.2px;font-weight:500;">Mono User</div>
+        <div id="sbProvSub" style="font-size:10.4px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">NVIDIA NIM</div>
+      </div>
+      <button class="icon-btn" title="Settings" onclick="openSettingsModal()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="main-area">
+    <header class="top-bar">
+      <div class="top-left">
+        <button class="icon-btn bordered" id="topLeftBtn" onclick="handleTopLeftClick()" title="Menu / Back">
+          <svg id="topLeftSvg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="top-center">
+        <button class="core-pill" onclick="openSettingsModal()">
+          <span class="status-dot" id="topStatusDot"></span>
+          <strong>Mono Core</strong>
+          <span>·</span>
+          <span id="topModelHint">API Key</span>
+        </button>
+      </div>
+
+      <div class="top-right">
+        <button class="mini-pill" id="rtlBtn" onclick="toggleRtl()" title="Persian RTL / English">FA</button>
+        <button class="icon-btn bordered" onclick="replaySplash()" title="Replay Logo Animation" style="font-size:13px;">↺</button>
+        <button class="mini-pill" id="ideToggleBtn" onclick="toggleIdePane()">Workspace</button>
+      </div>
+    </header>
+
+    <!-- PROJECT TOP BAR -->
+    <div id="projectTopBar" class="project-top-bar">
+      <div class="ptb-group">
+        <button class="mini-pill" onclick="exitProjectContext()">← Projects</button>
+        <select id="projectSwitcher" class="ptb-select" onchange="enterProject(this.value)"></select>
+        <button class="mini-pill" id="starProjBtn" onclick="toggleStarCurrentProject()">☆</button>
+        <button class="mini-pill" onclick="openProjectModal(activeProjectId)">✎</button>
+      </div>
+      <div class="ptb-group">
+        <button class="mini-pill" onclick="startNewChat(false)">+ Chat</button>
+        <button class="mini-pill" onclick="openIdeTab('monomd')">MONO.md</button>
+      </div>
+    </div>
+
+    <!-- HARNESS & SIMPLE CHAT VIEW -->
+    <section id="view-chat" class="view-pane active">
+      <div id="chatScroll" class="chat-scroll">
+        <div id="welcomeWrap" class="welcome-wrap">
+          <div class="hero-badge">
+            <svg width="34" height="34" viewBox="0 0 100 100" fill="none">
+              <path d="M 66.5,49.5 C 59,56 42,74 31,82 C 21,88 13,77 20,65 C 29,48 41,25 46,17 C 48.5,13 51.5,13 54,17 C 59,25 71,48 80,65 C 87,77 79,88 69,82 C 58,74 41,56 33.5,49.5" stroke="#ECECEF" stroke-width="7.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <h1 id="welcomeHeading" class="welcome-title">MonoAI Harness</h1>
+          <p id="welcomeSub" class="welcome-sub">Autonomous multi-file coding harness — Repo Map, surgical diffs, auto-lint, live preview, and zero-CORS native requests.</p>
+          <div id="welcomeChips" class="chips-wrap"></div>
+          <div id="projHomeChats" class="proj-home-chats" style="display:none;"></div>
+        </div>
+        <div id="chatContainer" class="chat-container" style="display:none;"></div>
+      </div>
+
+      <!-- COMPOSER -->
+      <div class="composer-outer">
+        <div class="composer-box">
+          <div id="slashMenu" class="slash-menu"></div>
+          <div id="pendingFilesBar" class="pending-files"></div>
+
+          <!-- NUMERIC EFFORT POPOVER (1x..10x) -->
+          <div id="effortPopover" class="effort-popover">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;">Reasoning Effort</span>
+              <span id="effortPopVal" style="font-family:var(--font-mono);font-size:12px;font-weight:700;">10x</span>
+            </div>
+            <div class="effort-grid" id="effortGrid">
+              <button class="effort-opt" data-v="1" onclick="setEffortNum(1)">1x</button>
+              <button class="effort-opt" data-v="2" onclick="setEffortNum(2)">2x</button>
+              <button class="effort-opt" data-v="5" onclick="setEffortNum(5)">5x</button>
+              <button class="effort-opt active" data-v="10" onclick="setEffortNum(10)">10x</button>
+            </div>
+            <input id="effortSlider" type="range" min="1" max="10" step="1" value="10" style="width:100%;accent-color:#e4e4e7;" oninput="setEffortNum(Number(this.value))" />
+          </div>
+
+          <textarea id="chatInput" class="composer-input" dir="auto" rows="1" placeholder="Ask MonoAI Harness to plan, build, patch, or type / for commands..." oninput="onComposerInput(this)" onkeydown="handleInputKey(event)"></textarea>
+
+          <div class="composer-bar">
+            <input type="file" id="chatFileInput" multiple style="display:none" onchange="handleChatFileAttach(event)" />
+            <button class="icon-btn" style="width:32px;height:32px;" title="Attach file or image" onclick="document.getElementById('chatFileInput').click()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+
+            <div class="controls-tray">
+              <!-- Harness Mode Segmented Switch -->
+              <div class="seg-switch" id="harnessModeSeg">
+                <button class="seg-btn active" data-mode="agent" onclick="setHarnessMode('agent')">Agent</button>
+                <button class="seg-btn" data-mode="plan" onclick="setHarnessMode('plan')">Plan</button>
+                <button class="seg-btn" data-mode="review" onclick="setHarnessMode('review')">Review</button>
+                <button class="seg-btn" data-mode="chat" onclick="setHarnessMode('chat')">Chat</button>
+              </div>
+
+              <!-- Simple Chat Persona Switch (shown only in Simple Chat) -->
+              <div class="seg-switch" id="simplePersonaSeg" style="display:none;">
+                <button class="seg-btn active" data-p="general" onclick="setSimplePersona('general')">General</button>
+                <button class="seg-btn" data-p="concise" onclick="setSimplePersona('concise')">Concise</button>
+                <button class="seg-btn" data-p="creative" onclick="setSimplePersona('creative')">Creative</button>
+                <button class="seg-btn" data-p="tutor" onclick="setSimplePersona('tutor')">Tutor</button>
+              </div>
+
+              <button class="pill-btn active" id="autoRunPill" onclick="toggleAutoRun()">● Auto</button>
+              <button class="pill-btn active" id="thinkingPill" onclick="toggleThinking()">● Think</button>
+              <button class="pill-btn active" id="fxPill" onclick="cycleFxLevel()" title="Click to cycle Effects: Off / 1x / 2x / 5x / 10x">Effects <span class="pill-num" id="fxNum">2x</span></button>
+              <button class="pill-btn" id="effortPill" onclick="toggleEffortPopover(event)">Effort <span class="pill-num" id="effortNum">10x</span> ▾</button>
+            </div>
+
+            <button class="send-btn dim" id="sendBtn" onclick="handleSendOrStop()" title="Send">
+              <svg id="sendSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROJECTS PAGE -->
+    <section id="view-projects" class="view-pane">
+      <div class="page-scroll">
+        <div class="page-inner">
+          <div class="page-head">
+            <h2 class="page-title" data-i18n="projects">Projects</h2>
+            <button class="primary-btn" onclick="openProjectModal()">+ New Project</button>
+          </div>
+          <div id="projectsGrid" class="cards-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIBRARY PAGE -->
+    <section id="view-library" class="view-pane">
+      <div class="page-scroll">
+        <div class="page-inner">
+          <div class="page-head"><h2 class="page-title" data-i18n="library">Library</h2></div>
+          <div id="libraryGrid" class="cards-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLUGINS PAGE -->
+    <section id="view-plugins" class="view-pane">
+      <div class="page-scroll">
+        <div class="page-inner">
+          <div class="page-head"><h2 class="page-title" data-i18n="plugins">Harness Plugins</h2></div>
+          <div id="pluginsGrid" class="cards-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="bottom-nav">
+      <button class="bnav-item" id="bnav-simple" onclick="switchView('simple')">
+        <span class="bnav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
+        <span data-i18n="chatShort">Chat</span>
+      </button>
+      <button class="bnav-item active" id="bnav-harness" onclick="switchView('harness')">
+        <span class="bnav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+        <span data-i18n="harnessShort">Harness</span>
+      </button>
+      <button class="bnav-item" id="bnav-projects" onclick="switchView('projects')">
+        <span class="bnav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+        <span data-i18n="projects">Projects</span>
+      </button>
+      <button class="bnav-item" id="bnav-files" onclick="openIdeTab('files')">
+        <span class="bnav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+        <span data-i18n="files">Files</span>
+      </button>
+      <button class="bnav-item" id="bnav-settings" onclick="openSettingsModal()">
+        <span class="bnav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+        <span data-i18n="settings">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- RIGHT IDE WORKSPACE DRAWER -->
+  <aside id="idePane" class="ide-pane hidden-desktop">
+    <div class="ide-tabs">
+      <button class="ide-tab active" id="ideTab-files" onclick="switchIdeTab('files')">Files</button>
+      <button class="ide-tab" id="ideTab-preview" onclick="switchIdeTab('preview')">Preview</button>
+      <button class="ide-tab" id="ideTab-monomd" onclick="switchIdeTab('monomd')">MONO.md</button>
+      <button class="ide-tab" id="ideTab-terminal" onclick="switchIdeTab('terminal')">Terminal</button>
+      <button class="icon-btn" style="margin-inline-start:auto;width:28px;height:28px;" onclick="toggleIdePane(false)">✕</button>
+    </div>
+
+    <!-- FILES -->
+    <div id="idePanel-files" class="ide-panel active">
+      <div class="ide-subbar">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+          <input type="file" id="wsUploadInput" multiple style="display:none" onchange="handleWorkspaceUpload(event)" />
+          <button class="mini-pill" onclick="createWorkspaceFilePrompt()">+ File</button>
+          <button class="mini-pill" onclick="document.getElementById('wsUploadInput').click()">Upload</button>
+          <button class="mini-pill" onclick="exportWorkspaceZip()">ZIP</button>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button class="mini-pill" onclick="openDiffModal()">Diff</button>
+          <button class="mini-pill" onclick="runActiveFileLint(false)">Lint</button>
+          <button class="mini-pill" onclick="copyActiveFile()">Copy</button>
+        </div>
+      </div>
+      <div id="wsFileList" class="file-strip"></div>
+      <textarea id="wsEditor" class="code-ed" spellcheck="false" oninput="onEditorInput()" onkeydown="handleEditorKeydown(event)"></textarea>
+      <div class="lint-bar"><span id="edFileLabel">index.html</span><span id="edLintStatus">Lint OK</span></div>
+    </div>
+
+    <!-- PREVIEW -->
+    <div id="idePanel-preview" class="ide-panel">
+      <div class="ide-subbar">
+        <span style="font-size:11.6px;color:var(--text-secondary);">Live Sandbox</span>
+        <div style="display:flex;gap:4px;">
+          <button class="mini-pill" onclick="runLivePreview(false)">Run / Refresh</button>
+          <button class="mini-pill err" id="sendErrBtn" style="display:none;" onclick="sendConsoleErrors()">Fix Errors</button>
+          <button class="mini-pill" onclick="clearConsoleLogs()">Clear</button>
+        </div>
+      </div>
+      <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts allow-modals allow-forms"></iframe>
+      <div id="consoleBox" class="console-box"></div>
+    </div>
+
+    <!-- MONO.MD -->
+    <div id="idePanel-monomd" class="ide-panel" style="padding:12px;gap:10px;overflow-y:auto;">
+      <div>
+        <label class="field-lbl">MONO.md (Coding Rules & Instructions)</label>
+        <textarea id="kInstructions" class="glass-ta" dir="auto" rows="7" oninput="saveKnowledge()"></textarea>
+      </div>
+      <div>
+        <label class="field-lbl">Architecture Memory & Notes</label>
+        <textarea id="kNotes" class="glass-ta" dir="auto" rows="5" oninput="saveKnowledge()"></textarea>
+      </div>
+    </div>
+
+    <!-- TERMINAL / LOCAL BRIDGE -->
+    <div id="idePanel-terminal" class="ide-panel" style="padding:12px;gap:9px;overflow-y:auto;">
+      <div>
+        <label class="field-lbl">Local Bridge URL (Windows / Termux)</label>
+        <div style="display:flex;gap:6px;">
+          <input id="bridgeUrlInp" class="glass-inp" value="http://127.0.0.1:4731" />
+          <button class="primary-btn" onclick="connectBridge()">Connect</button>
+        </div>
+      </div>
+      <div id="bridgeStatus" class="status-box show">Checking native transport...</div>
+      <div style="display:flex;gap:6px;">
+        <input id="termCmdInp" class="glass-inp" placeholder="e.g., git status, python --version" onkeydown="if(event.key==='Enter') runManualCmd()" />
+        <button class="secondary-btn" onclick="runManualCmd()">Run</button>
+      </div>
+      <div id="termOutput" class="code-ed" style="min-height:180px;border:1px solid var(--border-subtle);border-radius:10px;white-space:pre-wrap;overflow:auto;">MonoAI Terminal ready.</div>
+    </div>
+  </aside>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" class="modal-overlay" onclick="overlayClose(event,'settingsModal')">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span>Mono Core · Universal API Engine</span>
+      <button class="icon-btn" onclick="closeModal('settingsModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="transportInfoBox" class="status-box show ok">Checking network bridge...</div>
+
+      <div>
+        <label class="field-lbl">Provider</label>
+        <select id="provSelect" class="glass-sel" onchange="onProviderSelectChange()">
+          <option value="nvidia">NVIDIA NIM (Zero CORS)</option>
+          <option value="google">Google AI (Gemini Auto-Heal)</option>
+          <option value="openai">OpenAI</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="groq">Groq</option>
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="xai">xAI (Grok)</option>
+          <option value="bionic">Bionic (LM Studio)</option>
+          <option value="ollama">Ollama (Local)</option>
+          <option value="custom">Custom OpenAI-Compatible</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="field-lbl">API Key (auto-detects nvapi-, AIza, sk-or-, gsk_, sk-ant-, xai-)</label>
+        <input id="apiKeyInp" type="password" class="glass-inp" placeholder="Paste API key..." oninput="autoDetectKey(this.value)" />
+      </div>
+
+      <div id="baseUrlWrap">
+        <label class="field-lbl">Base URL</label>
+        <input id="baseUrlInp" class="glass-inp" placeholder="https://integrate.api.nvidia.com/v1" />
+      </div>
+
+      <div>
+        <label class="field-lbl">Selected Model ID</label>
+        <input id="modelInp" class="glass-inp" style="font-family:var(--font-mono);font-size:12px;" placeholder="e.g., qwen/qwen2.5-coder-32b-instruct" />
+      </div>
+
+      <button class="secondary-btn" style="width:100%;" onclick="testAndFetchModels()">Fetch Available Models & Test Connection</button>
+      <div id="apiTestStatus" class="status-box"></div>
+      <div id="fetchedModelsList" style="display:flex;flex-direction:column;gap:5px;max-height:175px;overflow-y:auto;"></div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:4px;">
+        <div>
+          <label class="field-lbl">Temperature: <span id="tempLbl">0.3</span></label>
+          <input id="tempSlider" type="range" min="0" max="1.2" step="0.1" value="0.3" style="width:100%;accent-color:#e4e4e7;" oninput="document.getElementById('tempLbl').textContent=this.value" />
+        </div>
+        <div>
+          <label class="field-lbl">Max Steps: <span id="stepsLbl">8</span></label>
+          <input id="stepsSlider" type="range" min="1" max="15" step="1" value="8" style="width:100%;accent-color:#e4e4e7;" oninput="document.getElementById('stepsLbl').textContent=this.value" />
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;">
+        <span style="font-size:13px;">Persian RTL Interface (فارسی راست‌چین)</span>
+        <div id="rtlSwitch" class="switch" onclick="toggleRtl()"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="secondary-btn" style="margin-inline-end:auto;color:var(--err);" onclick="resetAllData()">Reset</button>
+      <button class="secondary-btn" onclick="closeModal('settingsModal')">Cancel</button>
+      <button class="primary-btn" onclick="saveSettingsModal()">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- PROJECT MODAL -->
+<div id="projectModal" class="modal-overlay" onclick="overlayClose(event,'projectModal')">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span id="projModalTitle">New Project</span>
+      <button class="icon-btn" onclick="closeModal('projectModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div><label class="field-lbl">Project Name</label><input id="projNameInp" class="glass-inp" dir="auto" /></div>
+      <div><label class="field-lbl">Description</label><input id="projDescInp" class="glass-inp" dir="auto" /></div>
+      <div><label class="field-lbl">MONO.md Rules</label><textarea id="projInstrInp" class="glass-ta" dir="auto" rows="4"></textarea></div>
+    </div>
+    <div class="modal-foot">
+      <button class="secondary-btn" onclick="closeModal('projectModal')">Cancel</button>
+      <button class="primary-btn" onclick="saveProjectModal()">Save Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- SEARCH MODAL -->
+<div id="searchModal" class="modal-overlay" onclick="overlayClose(event,'searchModal')">
+  <div class="modal-card">
+    <div class="modal-head"><span>Search Chats, Projects & Files</span><button class="icon-btn" onclick="closeModal('searchModal')">✕</button></div>
+    <div class="modal-body">
+      <input id="searchInp" class="glass-inp" dir="auto" placeholder="Type to search..." oninput="renderSearchResults()" />
+      <div id="searchRes" style="display:flex;flex-direction:column;gap:4px;max-height:300px;overflow-y:auto;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- DIFF MODAL -->
+<div id="diffModal" class="modal-overlay" onclick="overlayClose(event,'diffModal')">
+  <div class="modal-card" style="max-width:680px;">
+    <div class="modal-head"><span>Workspace Diff (Since Last Checkpoint)</span><button class="icon-btn" onclick="closeModal('diffModal')">✕</button></div>
+    <div class="modal-body" id="diffBody"></div>
+    <div class="modal-foot">
+      <button class="secondary-btn" onclick="restoreLatestCheckpoint()">↺ Restore Checkpoint</button>
+      <button class="primary-btn" onclick="closeModal('diffModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(function() {
+  'use strict';
+
+  const STORAGE_KEY = 'monoai_v37_state';
+
+  const PROVIDERS = {
+    nvidia:     { name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', needsKey: true, defaultModel: 'qwen/qwen2.5-coder-32b-instruct' },
+    google:     { name: 'Google AI', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', needsKey: true, defaultModel: 'gemini-2.5-flash' },
+    openai:     { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', needsKey: true, defaultModel: 'gpt-4o-mini' },
+    deepseek:   { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', needsKey: true, defaultModel: 'deepseek-chat' },
+    openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true, defaultModel: 'openai/gpt-4o-mini' },
+    groq:       { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', needsKey: true, defaultModel: 'llama-3.3-70b-versatile' },
+    anthropic:  { name: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', needsKey: true, defaultModel: 'claude-3-5-sonnet-latest' },
+    xai:        { name: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', needsKey: true, defaultModel: 'grok-2-latest' },
+    bionic:     { name: 'Bionic (LM Studio)', baseUrl: 'http://192.168.1.5:1234/v1', needsKey: false, defaultModel: '' },
+    ollama:     { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', needsKey: false, defaultModel: 'qwen2.5-coder' },
+    custom:     { name: 'Custom API', baseUrl: 'https://api.openai.com/v1', needsKey: true, defaultModel: '' }
+  };
+
+  const NVIDIA_POPULAR = [
+    'qwen/qwen2.5-coder-32b-instruct',
+    'deepseek-ai/deepseek-r1',
+    'meta/llama-3.3-70b-instruct',
+    'nvidia/llama-3.1-nemotron-70b-instruct',
+    'mistralai/codestral-22b-instruct-v0.1',
+    'qwen/qwq-32b'
+  ];
+
+  const PLUGINS = [
+    { id: 'strict_arch', name: 'Clean Architecture Enforcer', desc: 'Forces modular structure, edge-case handling, and zero TODO stubs.', prompt: 'Enforce modular code structure, explicit error handling, and zero placeholders.' },
+    { id: 'security', name: 'Security & Bug Guard', desc: 'Audits edits for XSS, null dereferences, race conditions, and logic bugs.', prompt: 'Audit every edit for XSS, injection, race conditions, and edge-case bugs.' },
+    { id: 'bilingual', name: 'Persian / English Bilingual', desc: 'Responds fluently in Persian when you write Persian, while keeping code crisp English.', prompt: 'Reply naturally in the user language (fluent Persian when Persian is used).' },
+    { id: 'math', name: 'Math & Algorithm Rigor', desc: 'Derives invariants, proofs, and complexity bounds clearly before coding.', prompt: 'State invariants, edge cases, and complexity clearly before implementing algorithms.' }
+  ];
+
+  const SLASH_CMDS = [
+    { cmd: '/plan',   desc: 'Switch to Plan mode and architect before editing' },
+    { cmd: '/fix',    desc: 'Inspect lint & console errors and patch automatically' },
+    { cmd: '/review', desc: 'Audit workspace files for bugs and edge cases' },
+    { cmd: '/init',   desc: 'Generate a tailored MONO.md coding standard' },
+    { cmd: '/diff',   desc: 'Show workspace changes since last checkpoint' },
+    { cmd: '/export', desc: 'Export workspace files as a ZIP archive' },
+    { cmd: '/clear',  desc: 'Start a fresh chat' }
+  ];
+
+  const I18N = {
+    en: {
+      newChat: 'New Chat', newSimple: 'New Simple Chat', search: 'Search', harness: 'Code Harness', simple: 'Simple Chat',
+      projects: 'Projects', library: 'Library', plugins: 'Plugins', chats: 'Chats', simpleChats: 'Simple Chats',
+      chatShort: 'Chat', harnessShort: 'Harness', files: 'Files', settings: 'Settings',
+      harnessTitle: 'MonoAI Harness',
+      harnessSub: 'Autonomous multi-file coding harness — Repo Map, surgical diffs, auto-lint, live preview, and zero-CORS native requests.',
+      simpleTitle: 'You’re here!',
+      simpleSub: 'Clean, fast everyday chatbot — zero coding clutter.',
+      phHarness: 'Ask MonoAI Harness to plan, build, patch, or type / for commands...',
+      phSimple: 'Message MonoAI...'
+    },
+    fa: {
+      newChat: 'گفتگوی جدید', newSimple: 'چت ساده جدید', search: 'جستجو', harness: 'هارنس کد', simple: 'چت ساده',
+      projects: 'پروژه‌ها', library: 'کتابخانه', plugins: 'افزونه‌ها', chats: 'گفتگوها', simpleChats: 'چت‌های ساده',
+      chatShort: 'چت', harnessShort: 'هارنس', files: 'فایل‌ها', settings: 'تنظیمات',
+      harnessTitle: 'MonoAI Harness',
+      harnessSub: 'هارنس کدنویسی هوشمند با Repo Map، دیف دقیق، بررسی خودکار خطا و اتصال بومی بدون CORS.',
+      simpleTitle: 'چطور کمکت کنم؟',
+      simpleSub: 'چت‌بات ساده، سریع و خلوت برای گفتگوهای روزمره بدون شلوغی.',
+      phHarness: 'از مونو بخواه برنامه‌ریزی کنه، کد بزنه یا /plan و /fix تایپ کن...',
+      phSimple: 'پیام خود را برای مونو بنویسید...'
+    }
+  };
+
+  function starterFiles() {
+    return {
+      'index.html': '<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Mono Workspace</title>\n  <link rel="stylesheet" href="style.css" />\n</head>\n<body>\n  <main class="card">\n    <h1>MonoAI Workspace</h1>\n    <p id="status">Ready for Agent edits.</p>\n    <button id="pingBtn">Test Interaction</button>\n  </main>\n  <script src="app.js"><\/script>\n</body>\n</html>\n',
+      'style.css': '* { box-sizing: border-box; }\nbody {\n  margin: 0; min-height: 100vh; display: grid; place-items: center;\n  background: #050506; color: #ececef; font-family: system-ui, sans-serif;\n}\n.card {\n  padding: 28px 34px; border-radius: 18px;\n  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);\n  text-align: center;\n}\nbutton {\n  margin-top: 12px; padding: 9px 18px; border-radius: 10px;\n  border: none; background: #e4e4e7; color: #09090b; font-weight: 600; cursor: pointer;\n}\n',
+      'app.js': 'const btn = document.getElementById("pingBtn");\nconst statusEl = document.getElementById("status");\nlet clicks = 0;\nbtn.addEventListener("click", () => {\n  clicks += 1;\n  statusEl.textContent = "Workspace interactive — clicks: " + clicks;\n  console.log("Click #" + clicks);\n});\n'
+    };
+  }
+
+  function defaultState() {
+    return {
+      settings: {
+        provider: 'nvidia',
+        apiKey: '',
+        baseUrl: PROVIDERS.nvidia.baseUrl,
+        customModel: '',
+        activeGoogleModel: '',
+        harnessMode: 'agent',
+        simplePersona: 'general',
+        autoRun: true,
+        thinking: true,
+        fxLevel: 2,
+        effortLevel: 10,
+        temperature: 0.3,
+        maxSteps: 8,
+        uiRtl: false,
+        bridgeUrl: 'http://127.0.0.1:4731'
+      },
+      plugins: { strict_arch: true, security: true, bilingual: true, math: false },
+      scratchpad: {
+        instructions: 'Write clean, modular, production-ready code. Always read files before patching and verify syntax.',
+        notes: '',
+        files: starterFiles(),
+        checkpoints: []
+      },
+      projects: [
+        {
+          id: 'proj_studio',
+          name: 'Mono Studio Project',
+          desc: 'Isolated project workspace with MONO.md rules, checkpoints, and dedicated chats.',
+          instructions: 'Keep code modular, clean, and verified with zero TODO stubs.',
+          notes: '',
+          files: starterFiles(),
+          checkpoints: [],
+          starred: true,
+          updatedAt: Date.now()
+        }
+      ],
+      chats: [],
+      simpleChats: [],
+      library: []
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const def = defaultState();
+      const merged = {
+        settings: Object.assign(def.settings, parsed.settings || {}),
+        plugins: Object.assign(def.plugins, parsed.plugins || {}),
+        scratchpad: Object.assign(def.scratchpad, parsed.scratchpad || {}),
+        projects: Array.isArray(parsed.projects) ? parsed.projects : def.projects,
+        chats: Array.isArray(parsed.chats) ? parsed.chats : [],
+        simpleChats: Array.isArray(parsed.simpleChats) ? parsed.simpleChats : [],
+        library: Array.isArray(parsed.library) ? parsed.library : []
+      };
+      if (!merged.scratchpad.files || typeof merged.scratchpad.files !== 'object') merged.scratchpad.files = starterFiles();
+      return merged;
+    } catch (e) {
+      return defaultState();
+    }
+  }
+
+  let state = loadState();
+  let currentView = 'harness'; // 'harness' | 'simple' | 'projects' | 'library' | 'plugins'
+  let activeProjectId = null;
+  let activeChatId = null;
+  let activeSimpleChatId = null;
+  let activeFilePath = 'index.html';
+  let pendingFiles = [];
+  let isGenerating = false;
+  let abortController = null;
+  let editingProjectId = null;
+  let ideOpenDesktop = false;
+  let consoleLogs = [];
+  let bridgeProxyAvailable = false;
+  let pendingApprovalResolver = null;
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function uid(p) {
+    return p + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function t(key) {
+    const lang = state.settings.uiRtl ? 'fa' : 'en';
+    return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+  }
+
+  function esc(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast('Copied')).catch(() => fallbackCopy(text));
+    } else {
+      fallbackCopy(text);
+    }
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast('Copied'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  function getActiveScope() {
+    if (activeProjectId) {
+      const p = state.projects.find(x => x.id === activeProjectId);
+      if (p) return p;
+    }
+    return state.scratchpad;
+  }
+
+  // =========================================================================
+  // ZERO-CORS NATIVE ANDROID STREAMING HTTP + WINDOWS PROXY TRANSPORT
+  // =========================================================================
+  const androidReqs = {};
+
+  function b64ToUint8(b64) {
+    if (!b64) return new Uint8Array(0);
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function b64ToUtf8(b64) {
+    if (!b64) return '';
+    return new TextDecoder('utf-8').decode(b64ToUint8(b64));
+  }
+
+  window.__onAndroidHttpHead = function(headB64) {
+    try {
+      const info = JSON.parse(b64ToUtf8(headB64));
+      const req = androidReqs[info.id];
+      if (!req) return;
+      req.status = info.status;
+      req.contentType = info.contentType || 'application/json';
+      if (req.onHead) req.onHead(req.status, req.contentType);
+    } catch (e) {}
+  };
+
+  window.__onAndroidHttpChunk = function(reqId, chunkB64) {
+    const req = androidReqs[reqId];
+    if (!req) return;
+    try {
+      const bytes = b64ToUint8(chunkB64);
+      const text = req.decoder.decode(bytes, { stream: true });
+      req.fullText += text;
+      if (req.onChunk && text) req.onChunk(text, req.status, req.contentType);
+    } catch (e) {}
+  };
+
+  window.__onAndroidHttpEnd = function(reqId) {
+    const req = androidReqs[reqId];
+    if (!req) return;
+    delete androidReqs[reqId];
+    try {
+      const tail = req.decoder.decode();
+      if (tail) {
+        req.fullText += tail;
+        if (req.onChunk) req.onChunk(tail, req.status, req.contentType);
+      }
+    } catch (e) {}
+    req.resolve({
+      ok: req.status >= 200 && req.status < 300,
+      status: req.status,
+      contentType: req.contentType,
+      text: req.fullText
+    });
+  };
+
+  window.__onAndroidHttpError = function(reqId, errB64) {
+    const req = androidReqs[reqId];
+    if (!req) return;
+    delete androidReqs[reqId];
+    const msg = b64ToUtf8(errB64) || 'Network error';
+    if (msg === 'ABORTED') {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      req.reject(err);
+    } else {
+      req.reject(new Error(msg));
+    }
+  };
+
+  function hasNativeAndroidHttp() {
+    return !!(window.AndroidBridge && typeof window.AndroidBridge.httpRequestStream === 'function');
+  }
+
+  function getBridgeBase() {
+    const inp = document.getElementById('bridgeUrlInp');
+    const raw = (inp && inp.value) || state.settings.bridgeUrl || 'http://127.0.0.1:4731';
+    return raw.trim().replace(/\/+$/, '');
+  }
+
+  async function detectLocalBridge() {
+    const box = document.getElementById('bridgeStatus');
+    const info = document.getElementById('transportInfoBox');
+    if (hasNativeAndroidHttp()) {
+      bridgeProxyAvailable = false;
+      if (box) { box.className = 'status-box show ok'; box.textContent = 'Native Android Streaming HTTP Bridge active (Zero CORS + VPN compatible).'; }
+      if (info) { info.className = 'status-box show ok'; info.textContent = '✓ Android Native HTTP Engine active — zero CORS on all providers.'; }
+      return;
+    }
+    try {
+      const base = (location.origin && location.origin.startsWith('http://127.0.0.1')) ? location.origin : getBridgeBase();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1400);
+      const res = await fetch(base + '/ping', { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const d = await res.json();
+        bridgeProxyAvailable = !!d.proxy;
+        state.settings.bridgeUrl = base;
+        if (box) { box.className = 'status-box show ok'; box.textContent = 'Connected to Local Bridge (' + (d.platform || 'local') + ') · Root: ' + (d.cwd || ''); }
+        if (info) { info.className = 'status-box show ok'; info.textContent = '✓ Windows Local Proxy active (' + base + ') — zero CORS on all providers.'; }
+        return;
+      }
+    } catch (e) {}
+    bridgeProxyAvailable = false;
+    if (box) { box.className = 'status-box show'; box.textContent = 'Local Bridge offline. Run Launch-MonoAI.bat or python windows/monoai-bridge.py for local shell & CORS proxy.'; }
+    if (info) { info.className = 'status-box show'; info.textContent = 'Browser direct fetch active (for NVIDIA NIM on desktop, launch via MonoAI.exe or Launch-MonoAI.bat).'; }
+  }
+
+  async function monoHttp({ url, method = 'GET', headers = {}, body = null, signal = null, onChunk = null }) {
+    const bodyStr = body == null ? '' : (typeof body === 'string' ? body : JSON.stringify(body));
+
+    // 1. Android Native Streaming HttpURLConnection (ZERO CORS, obeys Android VPNs & system certs!)
+    if (hasNativeAndroidHttp()) {
+      return await new Promise((resolve, reject) => {
+        if (signal && signal.aborted) {
+          const e = new Error('Aborted'); e.name = 'AbortError';
+          reject(e); return;
+        }
+        const reqId = uid('ah');
+        androidReqs[reqId] = {
+          status: 0,
+          contentType: 'application/json',
+          decoder: new TextDecoder('utf-8'),
+          fullText: '',
+          onChunk,
+          resolve,
+          reject
+        };
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            try { window.AndroidBridge.cancelHttpRequest(reqId); } catch (e) {}
+          }, { once: true });
+        }
+        try {
+          window.AndroidBridge.httpRequestStream(reqId, url, method, JSON.stringify(headers || {}), bodyStr);
+        } catch (err) {
+          delete androidReqs[reqId];
+          reject(err);
+        }
+      });
+    }
+
+    // 2. Windows Local Proxy (/proxy) for zero-CORS desktop API calls
+    let res;
+    const isLocalTarget = url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost');
+    if (bridgeProxyAvailable && !isLocalTarget) {
+      res = await fetch(getBridgeBase() + '/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, method, headers, body: body == null ? null : body }),
+        signal
+      });
+    } else {
+      const fetchOpts = { method, headers, signal };
+      if (bodyStr && method !== 'GET' && method !== 'HEAD') fetchOpts.body = bodyStr;
+      res = await fetch(url, fetchOpts);
+    }
+
+    const contentType = res.headers.get('content-type') || 'application/json';
+    if (onChunk && res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let fullText = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        fullText += text;
+        onChunk(text, res.status, contentType);
+      }
+      const tail = decoder.decode();
+      if (tail) { fullText += tail; onChunk(tail, res.status, contentType); }
+      return { ok: res.ok, status: res.status, contentType, text: fullText };
+    }
+
+    const text = await res.text();
+    if (onChunk && text) onChunk(text, res.status, contentType);
+    return { ok: res.ok, status: res.status, contentType, text };
+  }
+
+  function parseApiError(raw) {
+    try {
+      const j = JSON.parse(raw);
+      return (j.error && (j.error.message || j.error)) || j.message || j.detail || String(raw).slice(0, 280);
+    } catch (e) {
+      return String(raw || 'Unknown error').slice(0, 280);
+    }
+  }
+
+  // =========================================================================
+  // UNIVERSAL MULTI-PROVIDER ENGINE (REAL STREAMING + NON-STREAM FALLBACK)
+  // =========================================================================
+  async function callUniversalAPI(history, systemPrompt, onDelta, signal) {
+    const cfg = state.settings;
+    const prov = PROVIDERS[cfg.provider] || PROVIDERS.nvidia;
+    if (prov.needsKey && !cfg.apiKey.trim()) {
+      throw new Error('No API key set for ' + prov.name + '. Tap Mono Core at the top to configure.');
+    }
+    if (cfg.provider === 'google') return await callGoogleAPI(history, systemPrompt, onDelta, signal);
+    if (cfg.provider === 'anthropic') return await callAnthropicAPI(history, systemPrompt, onDelta, signal);
+    return await callOpenAICompat(history, systemPrompt, onDelta, signal);
+  }
+
+  async function discoverGoogleModel(apiKey) {
+    const res = await monoHttp({ url: 'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey), method: 'GET' });
+    if (!res.ok) return null;
+    const data = JSON.parse(res.text);
+    const models = (data.models || [])
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => m.name.replace(/^models\//, ''));
+    const pref = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    for (const p of pref) {
+      const f = models.find(m => m.includes(p));
+      if (f) return f;
+    }
+    return models[0] || null;
+  }
+
+  async function callGoogleAPI(history, systemPrompt, onDelta, signal) {
+    const cfg = state.settings;
+    let model = (cfg.customModel || cfg.activeGoogleModel || 'gemini-2.5-flash').replace(/^models\//, '');
+    const contents = history.map(m => {
+      const parts = [];
+      let txt = m.content || '';
+      (m.attachments || []).forEach(a => {
+        if (a.type === 'image' && a.dataUrl) {
+          parts.push({ inline_data: { mime_type: a.mime || 'image/png', data: a.dataUrl.split(',')[1] } });
+        } else if (a.type === 'text') {
+          txt += '\n\n[Attached File: ' + a.name + ']\n' + a.content;
+        }
+      });
+      parts.push({ text: txt });
+      return { role: m.role === 'user' ? 'user' : 'model', parts };
+    });
+
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: { temperature: Number(cfg.temperature) }
+    };
+
+    const sendOnce = (mName) => monoHttp({
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(mName) + ':generateContent?key=' + encodeURIComponent(cfg.apiKey.trim()),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+      signal
+    });
+
+    let res = await sendOnce(model);
+    if (!res.ok) {
+      const fallback = await discoverGoogleModel(cfg.apiKey.trim());
+      if (fallback && fallback !== model) {
+        model = fallback;
+        state.settings.activeGoogleModel = model;
+        saveState();
+        res = await sendOnce(model);
+      }
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + parseApiError(res.text));
+    const data = JSON.parse(res.text);
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const full = parts.map(p => p.text || '').join('');
+    if (!full) throw new Error('Empty response returned by Google AI.');
+
+    if (full.includes('<mono_tool')) { onDelta(full, ''); return; }
+    const step = Math.max(10, Math.ceil(full.length / 45));
+    for (let i = 0; i < full.length; i += step) {
+      if (signal && signal.aborted) break;
+      onDelta(full.slice(i, i + step), '');
+      await new Promise(r => setTimeout(r, 14));
+    }
+  }
+
+  async function callAnthropicAPI(history, systemPrompt, onDelta, signal) {
+    const cfg = state.settings;
+    const base = (cfg.baseUrl || PROVIDERS.anthropic.baseUrl).replace(/\/+$/, '');
+    const model = cfg.customModel.trim() || PROVIDERS.anthropic.defaultModel;
+    const messages = history.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content || '' }));
+    const res = await monoHttp({
+      url: base + '/messages',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': cfg.apiKey.trim(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: { model, max_tokens: 4096, system: systemPrompt, messages },
+      signal
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + parseApiError(res.text));
+    const data = JSON.parse(res.text);
+    const full = (data.content || []).map(b => b.text || '').join('');
+    if (!full) throw new Error('Empty response returned by Anthropic.');
+    const step = Math.max(10, Math.ceil(full.length / 45));
+    for (let i = 0; i < full.length; i += step) {
+      if (signal && signal.aborted) break;
+      onDelta(full.slice(i, i + step), '');
+      await new Promise(r => setTimeout(r, 14));
+    }
+  }
+
+  async function callOpenAICompat(history, systemPrompt, onDelta, signal) {
+    const cfg = state.settings;
+    const prov = PROVIDERS[cfg.provider] || PROVIDERS.custom;
+    const base = (cfg.baseUrl || prov.baseUrl).replace(/\/+$/, '');
+    let model = cfg.customModel.trim() || prov.defaultModel;
+    if (!model) {
+      const mList = await fetchProviderModels(cfg.provider, cfg.apiKey.trim(), base);
+      model = mList[0] || '';
+      if (!model) throw new Error('No model selected. Open Settings and tap Fetch Models.');
+    }
+
+    const messages = [{ role: 'system', content: systemPrompt }];
+    history.forEach(m => {
+      let txt = m.content || '';
+      const imgs = (m.attachments || []).filter(a => a.type === 'image');
+      (m.attachments || []).forEach(a => { if (a.type === 'text') txt += '\n\n[File: ' + a.name + ']\n' + a.content; });
+      if (imgs.length && m.role === 'user') {
+        const arr = [{ type: 'text', text: txt }];
+        imgs.forEach(a => arr.push({ type: 'image_url', image_url: { url: a.dataUrl } }));
+        messages.push({ role: 'user', content: arr });
+      } else {
+        messages.push({ role: m.role === 'user' ? 'user' : 'assistant', content: txt });
+      }
+    });
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.apiKey.trim()) headers['Authorization'] = 'Bearer ' + cfg.apiKey.trim();
+    if (cfg.provider === 'openrouter') {
+      headers['HTTP-Referer'] = 'https://monoai.app';
+      headers['X-Title'] = 'MonoAI Harness';
+    }
+
+    let sseBuf = '';
+    let receivedDelta = false;
+    const res = await monoHttp({
+      url: base + '/chat/completions',
+      method: 'POST',
+      headers,
+      body: {
+        model,
+        messages,
+        temperature: Number(cfg.temperature),
+        max_tokens: 4096,
+        stream: true
+      },
+      signal,
+      onChunk: (chunk, status, ctype) => {
+        if (status < 200 || status >= 300) return;
+        if (!(ctype || '').toLowerCase().includes('text/event-stream')) return;
+        sseBuf += chunk;
+        const lines = sseBuf.split('\n');
+        sseBuf = lines.pop() || '';
+        for (const line of lines) {
+          const tr = line.trim();
+          if (!tr.startsWith('data:')) continue;
+          const payload = tr.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const j = JSON.parse(payload);
+            const d = j.choices && j.choices[0] && j.choices[0].delta;
+            if (d) {
+              const cTxt = typeof d.content === 'string' ? d.content : '';
+              const rTxt = d.reasoning_content || d.reasoning || '';
+              if (cTxt || rTxt) {
+                receivedDelta = true;
+                onDelta(cTxt, rTxt);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+    });
+
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + parseApiError(res.text));
+
+    // Non-streaming JSON fallback (or if SSE had trailing line / non-SSE content-type)
+    if (!receivedDelta) {
+      if (sseBuf.trim().startsWith('data:')) {
+        try {
+          const j = JSON.parse(sseBuf.trim().slice(5).trim());
+          const d = j.choices && j.choices[0] && j.choices[0].delta;
+          if (d && (d.content || d.reasoning_content)) {
+            onDelta(d.content || '', d.reasoning_content || '');
+            return;
+          }
+        } catch (e) {}
+      }
+      const data = JSON.parse(res.text);
+      const msg = data.choices && data.choices[0] && data.choices[0].message;
+      let content = '';
+      if (msg && typeof msg.content === 'string') content = msg.content;
+      else if (msg && Array.isArray(msg.content)) content = msg.content.map(p => p.text || '').join('');
+      const reasoning = (msg && (msg.reasoning_content || msg.reasoning)) || '';
+      if (!content.trim() && reasoning.trim()) content = reasoning;
+      if (!content.trim() && !reasoning.trim()) throw new Error('Empty response returned by model.');
+      const step = Math.max(10, Math.ceil(content.length / 45));
+      for (let i = 0; i < content.length; i += step) {
+        if (signal && signal.aborted) break;
+        onDelta(content.slice(i, i + step), i === 0 ? reasoning : '');
+        await new Promise(r => setTimeout(r, 14));
+      }
+    }
+  }
+
+  async function fetchProviderModels(providerKey, apiKey, baseUrl) {
+    const prov = PROVIDERS[providerKey] || PROVIDERS.custom;
+    if (prov.needsKey && !apiKey) throw new Error('API key is required for ' + prov.name);
+    if (providerKey === 'google') {
+      const res = await monoHttp({ url: 'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey), method: 'GET' });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + parseApiError(res.text));
+      const d = JSON.parse(res.text);
+      return (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+    }
+    if (providerKey === 'anthropic') {
+      return ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'];
+    }
+    const base = (baseUrl || prov.baseUrl).replace(/\/+$/, '');
+    const headers = {};
+    if (apiKey) headers['Authorization'] = 'Bearer ' + apiKey;
+    const res = await monoHttp({ url: base + '/models', method: 'GET', headers });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + parseApiError(res.text));
+    const d = JSON.parse(res.text);
+    let list = (d.data || d.models || []).map(m => m.id || m.name).filter(Boolean);
+    if (providerKey === 'nvidia') {
+      const bad = ['embed', 'rerank', 'clip', 'stable-diffusion', 'flux', 'whisper', 'parakeet', 'riva', 'canary', 'e5-', 'bge-', 'deplot', 'kosmos', 'corrdiff', 'fourcast', 'alphafold', 'esm', 'molmim', 'diffdock', 'guard', 'parse', 'ocr', 'retriever', 'edify', 'trellis', 'cosmos-predict'];
+      list = list.filter(id => !bad.some(kw => id.toLowerCase().includes(kw)));
+      const top = NVIDIA_POPULAR.filter(m => list.includes(m));
+      list = [...top, ...list.filter(m => !top.includes(m))];
+      if (!list.length) list = NVIDIA_POPULAR.slice();
+    }
+    return list;
+  }
+
+  // =========================================================================
+  // REPO MAP, LINT, DIFF, PATCH, ZIP EXPORT
+  // =========================================================================
+  function buildRepoMap(files) {
+    const paths = Object.keys(files || {}).sort();
+    if (!paths.length) return '(Workspace empty)';
+    return paths.map(p => '- ' + p + ' (' + String(files[p] || '').split('\n').length + ' lines)').join('\n');
+  }
+
+  function lintFile(path, content) {
+    const ext = (path.split('.').pop() || '').toLowerCase();
+    const errs = [];
+    const src = String(content || '');
+    if (ext === 'json') {
+      try { JSON.parse(src); } catch (e) { errs.push('JSON: ' + e.message); }
+    } else if (ext === 'js' || ext === 'mjs') {
+      try {
+        const cleaned = src.replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?/gm, '').replace(/^\s*export\s+(?:default\s+)?/gm, '');
+        new Function(cleaned);
+      } catch (e) { errs.push('JS: ' + e.message); }
+    } else if (ext === 'css') {
+      const s = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"[^"]*"|'[^']*'/g, '');
+      const o = (s.match(/\{/g) || []).length, c = (s.match(/\}/g) || []).length;
+      if (o !== c) errs.push('Unbalanced CSS braces (' + o + '/' + c + ')');
+    }
+    return { ok: errs.length === 0, errors: errs };
+  }
+
+  function computeDiff(oldTxt, newTxt) {
+    const a = String(oldTxt || '').split('\n');
+    const b = String(newTxt || '').split('\n');
+    if (a.length > 350 || b.length > 350) return [{ type: 'ctx', text: '... Large file updated (' + b.length + ' lines) ...' }];
+    const n = a.length, m = b.length;
+    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { out.push({ type: 'ctx', text: a[i++] }); j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ type: 'del', text: a[i++] });
+      else out.push({ type: 'add', text: b[j++] });
+    }
+    while (i < n) out.push({ type: 'del', text: a[i++] });
+    while (j < m) out.push({ type: 'add', text: b[j++] });
+    return out;
+  }
+
+  function renderDiffHtml(lines) {
+    return lines.map(d => '<span class="diff-line diff-' + d.type + '">' + (d.type === 'add' ? '+ ' : d.type === 'del' ? '- ' : '  ') + esc(d.text) + '</span>').join('');
+  }
+
+  function applyPatch(orig, body) {
+    const re = /<<<<<<< SEARCH\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/g;
+    let m, count = 0, cur = String(orig || '');
+    while ((m = re.exec(body)) !== null) {
+      count++;
+      if (cur.includes(m[1])) { cur = cur.replace(m[1], () => m[2]); continue; }
+      return { ok: false, error: 'SEARCH block #' + count + ' did not match. Call read_file first.' };
+    }
+    if (!count) return { ok: false, error: 'No valid SEARCH/REPLACE block found.' };
+    return { ok: true, content: cur, count };
+  }
+
+  function buildZipBytes(filesMap) {
+    const crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); crcTable[n] = c >>> 0; }
+    const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const enc = new TextEncoder(), lp = [], cp = [];
+    let off = 0;
+    const names = Object.keys(filesMap).sort();
+    names.forEach(name => {
+      const nb = enc.encode(name), db = enc.encode(String(filesMap[name] || '')), crc = crc32(db);
+      const lh = new Uint8Array(30 + nb.length), lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint32(14, crc, true);
+      lv.setUint32(18, db.length, true); lv.setUint32(22, db.length, true); lv.setUint16(26, nb.length, true);
+      lh.set(nb, 30); lp.push(lh, db);
+      const ch = new Uint8Array(46 + nb.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint32(16, crc, true);
+      cv.setUint32(20, db.length, true); cv.setUint32(24, db.length, true); cv.setUint16(28, nb.length, true); cv.setUint32(42, off, true);
+      ch.set(nb, 46); cp.push(ch); off += lh.length + db.length;
+    });
+    let cs = 0; cp.forEach(p => cs += p.length);
+    const eo = new Uint8Array(22), ev = new DataView(eo.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, names.length, true); ev.setUint16(10, names.length, true);
+    ev.setUint32(12, cs, true); ev.setUint32(16, off, true);
+    const out = new Uint8Array(off + cs + 22);
+    let pos = 0;
+    lp.forEach(p => { out.set(p, pos); pos += p.length; });
+    cp.forEach(p => { out.set(p, pos); pos += p.length; });
+    out.set(eo, pos);
+    return out;
+  }
+
+  window.exportWorkspaceZip = function() {
+    const scope = getActiveScope();
+    const bytes = buildZipBytes(scope.files || {});
+    const fname = (activeProjectId ? (scope.name || 'mono-project') : 'mono-workspace').replace(/[^a-zA-Z0-9_-]/g, '_') + '.zip';
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      window.AndroidBridge.saveFile(fname, 'application/zip', btoa(bin));
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+    const a = document.createElement('a'); a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+    showToast('Exported ' + fname);
+  };
+
+  // =========================================================================
+  // MARKDOWN RENDERER
+  // =========================================================================
+  function parseMarkdown(text) {
+    if (!text) return '';
+    const blocks = [];
+    let safe = text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = blocks.length;
+      blocks.push(
+        '<pre><div class="code-head"><span>' + esc(lang || 'code') + '</span>' +
+        '<button class="mini-pill" onclick="window._copyCode(this)">Copy</button></div>' +
+        '<code>' + esc(code.replace(/\n$/, '')) + '</code></pre>'
+      );
+      return '@@BLK_' + idx + '@@';
+    });
+    safe = esc(safe);
+    safe = safe.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+    safe = safe.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+    safe = safe.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+    safe = safe.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    safe = safe.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+    safe = safe.replace(/(?:^|\n)([-*] .+(?:\n[-*] .+)*)/g, m => '<ul>' + m.trim().split('\n').map(l => '<li>' + l.replace(/^[-*] /, '') + '</li>').join('') + '</ul>');
+    const htmlParts = safe.split(/\n{2,}/).map(p => {
+      const tr = p.trim();
+      if (!tr) return '';
+      if (/^<(h1|h2|h3|ul|ol|blockquote|pre)/.test(tr) || /^@@BLK_\d+@@$/.test(tr)) return tr;
+      return '<p>' + tr.replace(/\n/g, '<br>') + '</p>';
+    });
+    let html = htmlParts.join('');
+    blocks.forEach((b, i) => { html = html.replace('@@BLK_' + i + '@@', b); });
+    return html;
+  }
+
+  window._copyCode = function(btn) {
+    copyText(btn.closest('pre').querySelector('code').textContent);
+    btn.textContent = '✓ Copied';
+    btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('ok'); }, 1300);
+  };
+
+  // =========================================================================
+  // PROMPTS & AGENTIC HARNESS EXECUTION
+  // =========================================================================
+  function buildSystemPrompt() {
+    if (currentView === 'simple') {
+      const pMap = {
+        concise: 'Be ultra-concise, direct, and clear.',
+        creative: 'Be warm, expressive, and imaginative.',
+        tutor: 'Explain concepts step-by-step like a clear, patient teacher.',
+        general: 'Be helpful, natural, accurate, and conversational.'
+      };
+      return 'You are MonoAI, a fast everyday assistant. ' + (pMap[state.settings.simplePersona] || pMap.general) +
+        ' Reply naturally in the user language (fluent Persian when Persian is used). Never output <mono_tool> tags.';
+    }
+
+    const mode = state.settings.harnessMode || 'agent';
+    const scope = getActiveScope();
+    const parts = [
+      'You are MonoAI Harness — an elite software engineering agent.',
+      'Reasoning Effort level: ' + (state.settings.effortLevel || 10) + '/10.'
+    ];
+    PLUGINS.forEach(p => { if (state.plugins[p.id]) parts.push(p.prompt); });
+    if (scope.instructions) parts.push('=== MONO.md ===\n' + scope.instructions);
+    if (scope.notes) parts.push('=== Notes ===\n' + scope.notes);
+    parts.push('=== WORKSPACE REPO MAP ===\n' + buildRepoMap(scope.files || {}));
+
+    if (mode === 'agent') {
+      parts.push(
+        '=== HARNESS TOOL PROTOCOL ===\n' +
+        'Emit <mono_tool> blocks (never inside code fences) to inspect, edit, or preview:\n' +
+        '1) <mono_tool name="list_files"></mono_tool>\n' +
+        '2) <mono_tool name="read_file" path="app.js"></mono_tool>\n' +
+        '3) <mono_tool name="patch_file" path="app.js">\n<<<<<<< SEARCH\nold\n=======\nnew\n>>>>>>> REPLACE\n</mono_tool>\n' +
+        '4) <mono_tool name="write_file" path="file.js">\nfull content\n</mono_tool>\n' +
+        '5) <mono_tool name="delete_file" path="old.js"></mono_tool>\n' +
+        '6) <mono_tool name="run_preview"></mono_tool>\n' +
+        'Optionally put brief plan steps inside <mono_plan>...</mono_plan>. When done, answer clearly without <mono_tool> tags.'
+      );
+    } else if (mode === 'plan') {
+      parts.push('PLAN MODE (read-only): Do not modify files. You may call read_file first, then provide a crisp implementation blueprint.');
+    } else if (mode === 'review') {
+      parts.push('REVIEW MODE (read-only): Read workspace files and report bugs, security risks, and UX flaws.');
+    }
+    return parts.join('\n\n');
+  }
+
+  function parseToolCalls(raw) {
+    const out = [], re = /<mono_tool\s+([^>]+)>([\s\S]*?)<\/mono_tool>/gi;
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+      const attrs = {}, ar = /([a-zA-Z0-9_-]+)=["']([^"']*)["']/g;
+      let am;
+      while ((am = ar.exec(m[1])) !== null) attrs[am[1].toLowerCase()] = am[2];
+      out.push({ name: (attrs.name || '').toLowerCase(), path: (attrs.path || '').replace(/^\/+/, ''), body: m[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '') });
+    }
+    return out;
+  }
+
+  function extractThoughtAndClean(raw) {
+    let thought = '';
+    let clean = raw;
+    const tm = clean.match(/<(?:think|mono_plan)>([\s\S]*?)(?:<\/(?:think|mono_plan)>|$)/gi);
+    if (tm) {
+      thought = tm.map(b => b.replace(/<\/?(?:think|mono_plan)>/gi, '').trim()).filter(Boolean).join('\n\n');
+      clean = clean.replace(/<(?:think|mono_plan)>[\s\S]*?(?:<\/(?:think|mono_plan)>|$)/gi, '');
+    }
+    clean = clean.replace(/<mono_tool\s+[^>]*>[\s\S]*?(?:<\/mono_tool>|$)/gi, '').trim();
+    return { thought, clean };
+  }
+
+  function saveCheckpoint(label) {
+    const scope = getActiveScope();
+    scope.checkpoints = scope.checkpoints || [];
+    const snap = { id: uid('cp'), label: label || 'Checkpoint', ts: Date.now(), files: JSON.parse(JSON.stringify(scope.files || {})) };
+    scope.checkpoints.push(snap);
+    if (scope.checkpoints.length > 20) scope.checkpoints.shift();
+    saveState();
+    return snap.id;
+  }
+
+  async function execTool(call, entry, updateUI) {
+    const scope = getActiveScope();
+    scope.files = scope.files || {};
+    const mode = state.settings.harnessMode || 'agent';
+
+    if (call.name === 'list_files') {
+      const map = buildRepoMap(scope.files);
+      entry.status = 'ok'; entry.statusLabel = Object.keys(scope.files).length + ' files'; entry.output = map;
+      return '<mono_result tool="list_files">\n' + map + '\n</mono_result>';
+    }
+    if (call.name === 'read_file') {
+      if (!(call.path in scope.files)) {
+        entry.status = 'err'; entry.statusLabel = 'Not found'; entry.output = 'Missing: ' + call.path;
+        return '<mono_result tool="read_file" status="error">Not found. Available: ' + Object.keys(scope.files).join(', ') + '</mono_result>';
+      }
+      const num = String(scope.files[call.path]).split('\n').map((l, i) => (i + 1) + ': ' + l).join('\n');
+      entry.status = 'ok'; entry.statusLabel = String(scope.files[call.path]).split('\n').length + 'L'; entry.output = num.slice(0, 6000);
+      return '<mono_result tool="read_file" path="' + call.path + '">\n' + num.slice(0, 22000) + '\n</mono_result>';
+    }
+    if ((mode === 'plan' || mode === 'review') && ['write_file', 'patch_file', 'delete_file'].includes(call.name)) {
+      entry.status = 'err'; entry.statusLabel = 'Read-only';
+      return '<mono_result tool="' + call.name + '" status="blocked">Read-only mode active.</mono_result>';
+    }
+    if (!state.settings.autoRun && ['write_file', 'patch_file', 'delete_file'].includes(call.name)) {
+      entry.status = 'pending'; entry.statusLabel = 'Approve?'; entry.output = call.body.slice(0, 1000);
+      updateUI();
+      const ok = await new Promise(r => { pendingApprovalResolver = r; });
+      if (!ok) { entry.status = 'err'; entry.statusLabel = 'Denied'; updateUI(); return '<mono_result status="denied">Denied.</mono_result>'; }
+    }
+    if (call.name === 'write_file') {
+      const prev = scope.files[call.path] || '';
+      scope.files[call.path] = call.body;
+      if (call.path.toLowerCase() === 'mono.md') scope.instructions = call.body;
+      activeFilePath = call.path;
+      saveState(); renderWorkspaceFiles(); renderSidebars();
+      const lint = lintFile(call.path, call.body);
+      entry.diffHtml = renderDiffHtml(computeDiff(prev, call.body));
+      entry.status = lint.ok ? 'ok' : 'err';
+      entry.statusLabel = lint.ok ? 'Written · OK' : 'Lint Failed';
+      return '<mono_result tool="write_file" path="' + call.path + '" status="' + (lint.ok ? 'ok' : 'lint_error') + '">' + (lint.ok ? 'Saved & Lint OK.' : lint.errors.join('\n')) + '</mono_result>';
+    }
+    if (call.name === 'patch_file') {
+      if (!(call.path in scope.files)) { entry.status = 'err'; entry.statusLabel = 'Missing'; return '<mono_result status="error">File not found.</mono_result>'; }
+      const prev = scope.files[call.path];
+      const res = applyPatch(prev, call.body);
+      if (!res.ok) { entry.status = 'err'; entry.statusLabel = 'Mismatch'; entry.output = res.error; return '<mono_result status="error">' + res.error + '</mono_result>'; }
+      scope.files[call.path] = res.content;
+      activeFilePath = call.path;
+      saveState(); renderWorkspaceFiles();
+      const lint = lintFile(call.path, res.content);
+      entry.diffHtml = renderDiffHtml(computeDiff(prev, res.content));
+      entry.status = lint.ok ? 'ok' : 'err';
+      entry.statusLabel = lint.ok ? 'Patched · OK' : 'Lint Failed';
+      return '<mono_result tool="patch_file" path="' + call.path + '" status="' + (lint.ok ? 'ok' : 'lint_error') + '">' + (lint.ok ? 'Patched & Lint OK.' : lint.errors.join('\n')) + '</mono_result>';
+    }
+    if (call.name === 'delete_file') {
+      delete scope.files[call.path];
+      saveState(); renderWorkspaceFiles(); renderSidebars();
+      entry.status = 'ok'; entry.statusLabel = 'Deleted';
+      return '<mono_result tool="delete_file" status="ok">Deleted.</mono_result>';
+    }
+    if (call.name === 'run_preview') {
+      const logs = await runLivePreview(true);
+      const errs = logs.filter(l => l.level === 'error');
+      entry.status = errs.length ? 'err' : 'ok';
+      entry.statusLabel = errs.length ? errs.length + ' err' : '0 errors';
+      entry.output = logs.length ? logs.map(l => '[' + l.level + '] ' + l.text).join('\n') : 'Preview loaded cleanly (0 errors).';
+      return '<mono_result tool="run_preview">' + entry.output + '</mono_result>';
+    }
+    entry.status = 'err'; entry.statusLabel = 'Unknown';
+    return '<mono_result status="error">Unknown tool.</mono_result>';
+  }
+
+  window.resolveToolApproval = function(ok) {
+    if (pendingApprovalResolver) { const f = pendingApprovalResolver; pendingApprovalResolver = null; f(ok); }
+  };
+
+  // =========================================================================
+  // SEND & RENDER MESSAGES
+  // =========================================================================
+  function getActiveMessages() {
+    if (currentView === 'simple') {
+      const c = state.simpleChats.find(x => x.id === activeSimpleChatId);
+      return c ? c.messages : [];
+    }
+    const c = state.chats.find(x => x.id === activeChatId);
+    return c ? c.messages : [];
+  }
+
+  window.handleSendOrStop = async function() {
+    if (isGenerating) {
+      if (abortController) abortController.abort();
+      if (pendingApprovalResolver) { pendingApprovalResolver(false); pendingApprovalResolver = null; }
+      isGenerating = false;
+      updateSendBtn();
+      return;
+    }
+    const inp = document.getElementById('chatInput');
+    const text = inp.value.trim();
+    if (!text && !pendingFiles.length) return;
+    document.getElementById('slashMenu').classList.remove('open');
+
+    if (currentView === 'harness' && text.startsWith('/')) {
+      inp.value = ''; onComposerInput(inp);
+      const handled = await runSlashCommand(text);
+      if (handled) return;
+    }
+
+    const atts = pendingFiles.slice();
+    inp.value = ''; onComposerInput(inp);
+    pendingFiles = []; renderPendingFiles();
+    sendMessageInternal(text || 'Analyze attached file(s).', atts);
+  };
+
+  async function runSlashCommand(raw) {
+    const sp = raw.indexOf(' ');
+    const cmd = (sp === -1 ? raw : raw.slice(0, sp)).toLowerCase();
+    const arg = sp === -1 ? '' : raw.slice(sp + 1).trim();
+    if (cmd === '/clear') { startNewChat(false); return true; }
+    if (cmd === '/diff') { openDiffModal(); return true; }
+    if (cmd === '/export') { exportWorkspaceZip(); return true; }
+    if (cmd === '/plan') { setHarnessMode('plan'); sendMessageInternal(arg || 'Analyze workspace and create a clear plan.', []); return true; }
+    if (cmd === '/review') { setHarnessMode('review'); sendMessageInternal(arg || 'Audit all workspace files for bugs and improvements.', []); return true; }
+    if (cmd === '/init') { setHarnessMode('agent'); sendMessageInternal('Inspect workspace and write MONO.md rules. ' + arg, []); return true; }
+    if (cmd === '/fix') { setHarnessMode('agent'); sendMessageInternal('Inspect workspace files and fix any syntax or runtime issues. ' + arg, []); return true; }
+    return false;
+  }
+
+  async function sendMessageInternal(text, attachments) {
+    const isSimple = (currentView === 'simple');
+    let chat;
+    if (isSimple) {
+      chat = state.simpleChats.find(x => x.id === activeSimpleChatId);
+      if (!chat) {
+        chat = { id: uid('schat'), title: text.slice(0, 48) || 'Simple chat', messages: [], updatedAt: Date.now() };
+        state.simpleChats.unshift(chat);
+        activeSimpleChatId = chat.id;
+      }
+    } else {
+      chat = state.chats.find(x => x.id === activeChatId);
+      if (!chat) {
+        chat = { id: uid('chat'), projectId: activeProjectId || null, title: text.replace(/^\/\w+\s*/, '').slice(0, 48) || 'New chat', messages: [], updatedAt: Date.now() };
+        state.chats.unshift(chat);
+        activeChatId = chat.id;
+      }
+    }
+    chat.updatedAt = Date.now();
+    const mode = isSimple ? 'chat' : (state.settings.harnessMode || 'agent');
+    chat.messages.push({ role: 'user', content: text, attachments: attachments || [] });
+    const aMsg = {
+      role: 'assistant',
+      mode,
+      content: '',
+      thought: '',
+      toolRuns: [],
+      checkpointId: null,
+      loading: true,
+      loadingText: isSimple ? (state.settings.uiRtl ? 'در حال تفکر...' : 'Thinking...') : (state.settings.uiRtl ? 'در حال تفکر و تحلیل پروژه...' : 'Thinking & inspecting workspace...'),
+      streaming: true
+    };
+    chat.messages.push(aMsg);
+    const aIdx = chat.messages.length - 1;
+
+    saveState(); renderSidebars(); renderActiveChat(); updateTopBar();
+    isGenerating = true;
+    abortController = new AbortController();
+    updateSendBtn();
+
+    const updateUI = () => {
+      const row = document.querySelector('.msg-row.assistant[data-idx="' + aIdx + '"]');
+      if (row) {
+        row.outerHTML = renderMessageHtml(aMsg, aIdx);
+        const sc = document.getElementById('chatScroll');
+        sc.scrollTop = sc.scrollHeight;
+      }
+    };
+
+    try {
+      const history = chat.messages.slice(0, -1).map(m => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
+      const maxSteps = (isSimple || mode === 'chat') ? 1 : (Number(state.settings.maxSteps) || 8);
+      let cpTaken = false;
+
+      for (let step = 1; step <= maxSteps; step++) {
+        if (abortController.signal.aborted) break;
+        let rawStep = '';
+        let stepReason = '';
+        aMsg.loading = step === 1 && !aMsg.toolRuns.length;
+        aMsg.loadingText = step === 1 ? aMsg.loadingText : ('Agent step ' + step + '/' + maxSteps + '...');
+        updateUI();
+
+        const sysPrompt = buildSystemPrompt();
+        await callUniversalAPI(history, sysPrompt, (dTxt, dReason) => {
+          if (dReason) {
+            stepReason += dReason;
+            aMsg.thought += dReason;
+          }
+          if (dTxt) {
+            rawStep += dTxt;
+            const p = extractThoughtAndClean(rawStep);
+            if (p.thought && !stepReason) aMsg.thought = p.thought;
+            if (!rawStep.includes('<mono_tool')) {
+              aMsg.loading = false;
+              aMsg.content = p.clean;
+            }
+          }
+          updateUI();
+        }, abortController.signal);
+
+        const parsed = extractThoughtAndClean(rawStep);
+        if (parsed.thought && !aMsg.thought.includes(parsed.thought)) {
+          aMsg.thought = (aMsg.thought ? aMsg.thought + '\n\n' : '') + parsed.thought;
+        }
+        const calls = (isSimple || mode === 'chat') ? [] : parseToolCalls(rawStep);
+
+        if (!calls.length) {
+          aMsg.loading = false;
+          aMsg.streaming = false;
+          aMsg.content = parsed.clean || rawStep.trim() || 'Done.';
+          updateUI();
+          break;
+        }
+
+        if (!cpTaken && calls.some(c => ['write_file', 'patch_file', 'delete_file'].includes(c.name))) {
+          aMsg.checkpointId = saveCheckpoint(text.slice(0, 36));
+          cpTaken = true;
+        }
+        aMsg.loading = false;
+        const results = [];
+        for (const call of calls) {
+          if (abortController.signal.aborted) break;
+          const entry = { name: call.name, target: call.path || 'workspace', status: 'running', statusLabel: 'Running...', output: '', diffHtml: '' };
+          aMsg.toolRuns.push(entry);
+          updateUI();
+          results.push(await execTool(call, entry, updateUI));
+          updateUI();
+        }
+        history.push({ role: 'assistant', content: rawStep });
+        history.push({ role: 'user', content: results.join('\n\n') + '\n\nContinue. Fix any errors or summarize cleanly.' });
+      }
+      aMsg.loading = false; aMsg.streaming = false; updateUI(); saveState();
+    } catch (err) {
+      aMsg.loading = false; aMsg.streaming = false;
+      if (err.name === 'AbortError') {
+        if (!aMsg.content) aMsg.content = '*Stopped.*';
+      } else {
+        aMsg.content = '⚠️ **API Error:** ' + (err.message || String(err)) +
+          '\n\nTap **Mono Core** at the top to verify your API key, provider, or selected model.';
+      }
+      updateUI(); saveState();
+    } finally {
+      isGenerating = false;
+      abortController = null;
+      updateSendBtn();
+    }
+  }
+
+  function renderMessageHtml(m, idx) {
+    if (m.role === 'user') {
+      return '<div class="msg-row user"><div class="user-bubble" dir="auto">' + esc(m.content) + '</div></div>';
+    }
+    const thoughtHtml = m.thought ? (
+      '<div class="thought-box' + (m.mode === 'plan' ? ' open' : '') + '">' +
+      '<button class="thought-toggle" onclick="this.parentElement.classList.toggle(\'open\')"><span>Reasoning & Plan</span><span>▾</span></button>' +
+      '<div class="thought-content" dir="auto">' + esc(m.thought) + '</div></div>'
+    ) : '';
+
+    const toolsHtml = (m.toolRuns || []).map(tr => {
+      const open = (tr.status === 'err' || tr.status === 'pending') ? ' open' : '';
+      const approve = tr.status === 'pending' ? (
+        '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-top:1px solid rgba(251,191,36,0.22);background:var(--warn-bg);font-size:11.8px;">' +
+        '<span>Allow <b>' + esc(tr.name) + '</b>?</span>' +
+        '<div style="display:flex;gap:5px;"><button class="mini-pill ok" onclick="resolveToolApproval(true)">Approve</button><button class="mini-pill err" onclick="resolveToolApproval(false)">Deny</button></div></div>'
+      ) : '';
+      return '<div class="tool-card ' + tr.status + open + '">' +
+        '<div class="tool-head" onclick="this.parentElement.classList.toggle(\'open\')">' +
+        '<span class="tool-badge">' + esc(tr.name) + '</span>' +
+        '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary);">' + esc(tr.target) + '</span>' +
+        '<span style="color:' + (tr.status === 'ok' ? 'var(--ok)' : tr.status === 'err' ? 'var(--err)' : 'var(--warn)') + '">' + esc(tr.statusLabel) + '</span>' +
+        '</div>' + approve + '<div class="tool-body">' + (tr.diffHtml || esc(tr.output || '')) + '</div></div>';
+    }).join('');
+
+    const bodyHtml = m.loading ? (
+      '<div class="think-card">' +
+      '<svg class="pulse-logo" width="19" height="19" viewBox="0 0 100 100" fill="none"><path d="M 66.5,49.5 C 59,56 42,74 31,82 C 21,88 13,77 20,65 C 29,48 41,25 46,17 C 48.5,13 51.5,13 54,17 C 59,25 71,48 80,65 C 87,77 79,88 69,82 C 58,74 41,56 33.5,49.5" stroke="#ECECEF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" /></svg>' +
+      '<span class="dots-wave"><i></i><i></i><i></i></span>' +
+      '<span style="font-size:12.4px;color:var(--text-secondary);">' + esc(m.loadingText || 'Thinking...') + '</span></div>'
+    ) : '<div class="asst-body" dir="auto">' + parseMarkdown(m.content) + (m.streaming ? '<span class="caret">▍</span>' : '') + '</div>';
+
+    const acts = m.loading ? '' : (
+      '<div class="asst-actions">' +
+      '<button class="mini-pill" onclick="copyMsg(' + idx + ')">Copy</button>' +
+      '<button class="mini-pill" onclick="saveMsgLib(' + idx + ')">Save</button>' +
+      '</div>'
+    );
+
+    const footerBtns = [];
+    if (m.checkpointId && !m.loading) {
+      footerBtns.push('<button class="mini-pill" onclick="restoreCheckpointById(\'' + m.checkpointId + '\')">↺ Restore</button>');
+      footerBtns.push('<button class="mini-pill" onclick="openDiffModal()">Diff</button>');
+      footerBtns.push('<button class="mini-pill" onclick="openIdeTab(\'preview\')">Preview</button>');
+    }
+    const footer = footerBtns.length ? '<div class="turn-footer">' + footerBtns.join('') + '</div>' : '';
+
+    return '<div class="msg-row assistant" data-idx="' + idx + '">' +
+      '<div class="asst-head"><span class="asst-brand">MonoAI</span><span class="mode-badge">' + esc(m.mode || 'agent') + '</span>' + acts + '</div>' +
+      thoughtHtml + toolsHtml + bodyHtml + footer + '</div>';
+  }
+
+  function renderActiveChat() {
+    const msgs = getActiveMessages();
+    const w = document.getElementById('welcomeWrap');
+    const c = document.getElementById('chatContainer');
+    const ph = document.getElementById('projHomeChats');
+
+    if (!msgs.length) {
+      w.style.display = 'flex'; c.style.display = 'none'; c.innerHTML = '';
+      if (currentView === 'simple') {
+        document.getElementById('welcomeHeading').textContent = t('simpleTitle');
+        document.getElementById('welcomeSub').textContent = t('simpleSub');
+        document.getElementById('welcomeChips').innerHTML = [
+          ['Explain simply', 'Explain metric spaces and limit points clearly with an intuitive example.'],
+          ['Translate & polish', 'Help me translate and polish a short paragraph naturally.'],
+          ['Brainstorm ideas', 'Give me 5 fresh, practical project ideas for this weekend.']
+        ].map(x => '<button class="chip" onclick="usePrompt(\'' + esc(x[1]).replace(/'/g, "\\'") + '\')">' + esc(x[0]) + '</button>').join('');
+        ph.style.display = 'none';
+      } else {
+        const proj = activeProjectId ? state.projects.find(p => p.id === activeProjectId) : null;
+        document.getElementById('welcomeHeading').textContent = proj ? proj.name : t('harnessTitle');
+        document.getElementById('welcomeSub').textContent = (proj && proj.desc) ? proj.desc : t('harnessSub');
+        document.getElementById('welcomeChips').innerHTML = [
+          ['Build multi-file app', 'Build a sleek dark Pomodoro app split cleanly into index.html, style.css, and app.js, then run preview.'],
+          ['/plan Architect', '/plan Analyze the workspace and design a clean architecture.'],
+          ['/review Audit', '/review Audit all workspace files for bugs and edge cases.'],
+          ['/init MONO.md', '/init Generate a strict MONO.md coding standard.'],
+          ['/fix Auto-heal', '/fix Check syntax and runtime issues and patch them.']
+        ].map(x => '<button class="chip" onclick="usePrompt(\'' + esc(x[1]).replace(/'/g, "\\'") + '\')">' + esc(x[0]) + '</button>').join('');
+
+        if (proj) {
+          const pc = state.chats.filter(x => x.projectId === proj.id);
+          if (pc.length) {
+            ph.style.display = 'block';
+            ph.innerHTML = '<div class="sec-head" style="margin-bottom:6px;">Chats in ' + esc(proj.name) + '</div>' +
+              pc.map(x => '<div class="sb-item" style="background:var(--bg-card);border-color:var(--border-subtle);margin-bottom:5px;" onclick="openChat(\'' + x.id + '\',false)"><span class="sb-item-title" dir="auto">' + esc(x.title) + '</span><span class="sb-item-meta">' + x.messages.length + 'm</span></div>').join('');
+          } else ph.style.display = 'none';
+        } else ph.style.display = 'none';
+      }
+      return;
+    }
+
+    w.style.display = 'none'; c.style.display = 'flex';
+    c.innerHTML = msgs.map((m, i) => renderMessageHtml(m, i)).join('');
+    const sc = document.getElementById('chatScroll');
+    sc.scrollTop = sc.scrollHeight;
+  }
+
+  window.copyMsg = function(idx) { const m = getActiveMessages()[idx]; if (m) copyText(m.content); };
+  window.saveMsgLib = function(idx) {
+    const m = getActiveMessages()[idx]; if (!m) return;
+    state.library.unshift({ id: uid('lib'), title: (m.content || '').split('\n')[0].replace(/[#*`]/g, '').slice(0, 60) || 'Saved note', content: m.content, ts: Date.now() });
+    saveState(); showToast('Saved to Library');
+  };
+
+  // =========================================================================
+  // UI NAVIGATION, EFFECTS (1x..10x), EFFORT (1x..10x), RTL, SETTINGS
+  // =========================================================================
+  window.replaySplash = function() {
+    const sp = document.getElementById('splash');
+    const path = sp.querySelector('.splash-path');
+    sp.classList.remove('hide');
+    path.style.animation = 'none';
+    void path.offsetWidth;
+    path.style.animation = 'traceLogo 0.85s cubic-bezier(0.22,1,0.36,1) forwards';
+    setTimeout(() => sp.classList.add('hide'), 1150);
+  };
+
+  window.toggleSidebar = function() {
+    const sb = document.getElementById('sidebar');
+    const bd = document.getElementById('mobileBackdrop');
+    if (window.innerWidth <= 980) {
+      document.getElementById('idePane').classList.remove('mobile-open');
+      const o = sb.classList.toggle('mobile-open');
+      bd.classList.toggle('open', o);
+    } else {
+      sb.classList.toggle('collapsed');
+    }
+  };
+
+  window.toggleIdePane = function(force) {
+    const ide = document.getElementById('idePane');
+    const bd = document.getElementById('mobileBackdrop');
+    if (window.innerWidth <= 980) {
+      document.getElementById('sidebar').classList.remove('mobile-open');
+      const o = typeof force === 'boolean' ? force : !ide.classList.contains('mobile-open');
+      ide.classList.toggle('mobile-open', o);
+      bd.classList.toggle('open', o);
+    } else {
+      ideOpenDesktop = typeof force === 'boolean' ? force : !ideOpenDesktop;
+      ide.classList.toggle('hidden-desktop', !ideOpenDesktop);
+    }
+    document.getElementById('ideToggleBtn').classList.toggle('ok', window.innerWidth <= 980 ? ide.classList.contains('mobile-open') : ideOpenDesktop);
+  };
+
+  window.openIdeTab = function(tab) { switchIdeTab(tab); toggleIdePane(true); };
+  window.switchIdeTab = function(tab) {
+    document.querySelectorAll('.ide-tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.ide-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('ideTab-' + tab).classList.add('active');
+    document.getElementById('idePanel-' + tab).classList.add('active');
+    if (tab === 'files') renderWorkspaceFiles();
+    if (tab === 'preview') runLivePreview(false);
+    if (tab === 'monomd') loadKnowledge();
+  };
+
+  window.closeMobileDrawers = function() {
+    document.getElementById('sidebar').classList.remove('mobile-open');
+    document.getElementById('idePane').classList.remove('mobile-open');
+    document.getElementById('mobileBackdrop').classList.remove('open');
+  };
+
+  window.switchView = function(v) {
+    currentView = v;
+    const isChat = (v === 'harness' || v === 'simple');
+    document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
+    document.getElementById(isChat ? 'view-chat' : 'view-' + v).classList.add('active');
+
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    const navEl = document.getElementById('nav-' + v);
+    if (navEl) navEl.classList.add('active');
+
+    document.querySelectorAll('.bnav-item').forEach(n => n.classList.remove('active'));
+    const bEl = document.getElementById('bnav-' + v);
+    if (bEl) bEl.classList.add('active');
+
+    document.getElementById('harnessModeSeg').style.display = v === 'harness' ? 'inline-flex' : 'none';
+    document.getElementById('simplePersonaSeg').style.display = v === 'simple' ? 'inline-flex' : 'none';
+    document.getElementById('autoRunPill').style.display = v === 'harness' ? 'inline-flex' : 'none';
+    document.getElementById('ideToggleBtn').style.display = v === 'harness' ? 'inline-flex' : 'none';
+
+    if (v !== 'harness' && window.innerWidth > 980) {
+      document.getElementById('idePane').classList.add('hidden-desktop');
+    } else if (v === 'harness' && window.innerWidth > 980) {
+      document.getElementById('idePane').classList.toggle('hidden-desktop', !ideOpenDesktop);
+    }
+
+    updateProjectTopBar();
+    updateTopBar();
+    renderSidebars();
+    if (isChat) renderActiveChat();
+    if (v === 'projects') renderProjectsGrid();
+    if (v === 'library') renderLibraryGrid();
+    if (v === 'plugins') renderPluginsGrid();
+    applyLocalization();
+    if (window.innerWidth <= 980) closeMobileDrawers();
+  };
+
+  window.handleTopLeftClick = function() {
+    if (currentView === 'simple' && activeSimpleChatId) { activeSimpleChatId = null; renderActiveChat(); updateTopBar(); renderSidebars(); return; }
+    if (currentView === 'harness' && activeChatId) { activeChatId = null; renderActiveChat(); updateTopBar(); renderSidebars(); return; }
+    if (currentView !== 'harness' && currentView !== 'simple') { switchView('harness'); return; }
+    toggleSidebar();
+  };
+
+  function updateTopBar() {
+    const showBack = (currentView === 'simple' && !!activeSimpleChatId) || (currentView === 'harness' && !!activeChatId) || (currentView !== 'harness' && currentView !== 'simple');
+    const svg = document.getElementById('topLeftSvg');
+    svg.innerHTML = showBack
+      ? '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 6 5 12 11 18"/>'
+      : '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/>';
+    svg.style.transform = (showBack && state.settings.uiRtl) ? 'rotate(180deg)' : '';
+
+    const s = state.settings;
+    const prov = PROVIDERS[s.provider] || PROVIDERS.nvidia;
+    const ready = !prov.needsKey || !!s.apiKey.trim();
+    const shortM = s.customModel ? (s.customModel.includes('/') ? s.customModel.split('/').pop() : s.customModel) : prov.name;
+    document.getElementById('topModelHint').textContent = ready ? shortM : 'API Key';
+    document.getElementById('topStatusDot').classList.toggle('warn', !ready);
+    document.getElementById('sbProvSub').textContent = prov.name + (s.customModel ? ' · ' + shortM : '');
+  }
+
+  function updateProjectTopBar() {
+    const bar = document.getElementById('projectTopBar');
+    if (currentView !== 'harness' || !activeProjectId) { bar.classList.remove('visible'); return; }
+    const p = state.projects.find(x => x.id === activeProjectId);
+    if (!p) { bar.classList.remove('visible'); return; }
+    bar.classList.add('visible');
+    document.getElementById('projectSwitcher').innerHTML = state.projects.map(x =>
+      '<option value="' + x.id + '"' + (x.id === activeProjectId ? ' selected' : '') + '>' + esc(x.name) + '</option>'
+    ).join('');
+    document.getElementById('starProjBtn').textContent = p.starred ? '★' : '☆';
+  }
+
+  window.startNewChat = function(exitProj) {
+    if (currentView === 'simple') {
+      activeSimpleChatId = null;
+    } else {
+      if (exitProj) activeProjectId = null;
+      activeChatId = null;
+      currentView = 'harness';
+    }
+    switchView(currentView);
+    document.getElementById('chatInput').focus();
+  };
+
+  window.openChat = function(id, isSimple) {
+    if (isSimple) { activeSimpleChatId = id; switchView('simple'); }
+    else {
+      const c = state.chats.find(x => x.id === id);
+      if (c) { activeProjectId = c.projectId || null; activeChatId = id; switchView('harness'); }
+    }
+  };
+
+  window.renameChat = function(id, isSimple) {
+    const list = isSimple ? state.simpleChats : state.chats;
+    const c = list.find(x => x.id === id); if (!c) return;
+    const nxt = prompt('Rename chat:', c.title || '');
+    if (nxt && nxt.trim()) { c.title = nxt.trim(); saveState(); renderSidebars(); }
+  };
+
+  window.deleteChat = function(id, isSimple) {
+    if (!confirm('Delete this chat?')) return;
+    if (isSimple) { state.simpleChats = state.simpleChats.filter(x => x.id !== id); if (activeSimpleChatId === id) activeSimpleChatId = null; }
+    else { state.chats = state.chats.filter(x => x.id !== id); if (activeChatId === id) activeChatId = null; }
+    saveState(); renderSidebars(); renderActiveChat(); updateTopBar();
+  };
+
+  window.enterProject = function(pid) {
+    activeProjectId = pid; activeChatId = null;
+    const p = state.projects.find(x => x.id === pid);
+    activeFilePath = p ? (Object.keys(p.files || {})[0] || '') : '';
+    switchView('harness'); renderWorkspaceFiles(); loadKnowledge();
+  };
+  window.exitProjectContext = function() { activeProjectId = null; activeChatId = null; switchView('projects'); };
+  window.toggleStarCurrentProject = function() {
+    const p = state.projects.find(x => x.id === activeProjectId);
+    if (p) { p.starred = !p.starred; saveState(); updateProjectTopBar(); renderSidebars(); }
+  };
+
+  function renderSidebars() {
+    const pEl = document.getElementById('sbProjects');
+    const sortedP = [...state.projects].sort((a, b) => (b.starred ? 1 : 0) - (a.starred ? 1 : 0));
+    pEl.innerHTML = sortedP.length ? sortedP.map(p => {
+      const act = (currentView === 'harness' && activeProjectId === p.id) ? ' active' : '';
+      return '<div class="sb-item' + act + '" onclick="enterProject(\'' + p.id + '\')">' +
+        '<span>' + (p.starred ? '★' : '◫') + '</span>' +
+        '<span class="sb-item-title" dir="auto">' + esc(p.name) + '</span>' +
+        '<div class="sb-item-acts"><button class="act-mini" onclick="event.stopPropagation();openProjectModal(\'' + p.id + '\')">✎</button><button class="act-mini del" onclick="event.stopPropagation();deleteProject(\'' + p.id + '\')">✕</button></div></div>';
+    }).join('') : '<div style="padding:6px 8px;font-size:11px;color:var(--text-muted);">No projects</div>';
+
+    const isSimple = (currentView === 'simple');
+    document.getElementById('sbChatsHeading').textContent = isSimple ? t('simpleChats') : t('chats');
+    const list = isSimple ? state.simpleChats : state.chats.filter(c => !c.projectId);
+    const curId = isSimple ? activeSimpleChatId : activeChatId;
+    document.getElementById('sbChats').innerHTML = list.length ? list.map(c => {
+      const act = curId === c.id ? ' active' : '';
+      return '<div class="sb-item' + act + '" onclick="openChat(\'' + c.id + '\',' + isSimple + ')">' +
+        '<span style="opacity:.45">○</span>' +
+        '<span class="sb-item-title" dir="auto">' + esc(c.title || 'Chat') + '</span>' +
+        '<div class="sb-item-acts"><button class="act-mini" onclick="event.stopPropagation();renameChat(\'' + c.id + '\',' + isSimple + ')">✎</button><button class="act-mini del" onclick="event.stopPropagation();deleteChat(\'' + c.id + '\',' + isSimple + ')">✕</button></div></div>';
+    }).join('') : '<div style="padding:6px 8px;font-size:11px;color:var(--text-muted);">No chats yet</div>';
+  }
+
+  window.setHarnessMode = function(m) {
+    state.settings.harnessMode = m; saveState();
+    document.querySelectorAll('#harnessModeSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  };
+  window.setSimplePersona = function(p) {
+    state.settings.simplePersona = p; saveState();
+    document.querySelectorAll('#simplePersonaSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.p === p));
+  };
+  window.toggleAutoRun = function() {
+    state.settings.autoRun = !state.settings.autoRun; saveState();
+    const b = document.getElementById('autoRunPill');
+    b.classList.toggle('active', state.settings.autoRun);
+    b.textContent = (state.settings.autoRun ? '● ' : '○ ') + 'Auto';
+  };
+  window.toggleThinking = function() {
+    state.settings.thinking = !state.settings.thinking; saveState();
+    const b = document.getElementById('thinkingPill');
+    b.classList.toggle('active', state.settings.thinking);
+    b.textContent = (state.settings.thinking ? '● ' : '○ ') + 'Think';
+  };
+
+  // NUMERIC EFFECTS (Off / 1x / 2x / 5x / 10x)
+  const FX_STEPS = [0, 1, 2, 5, 10];
+  window.cycleFxLevel = function() {
+    const idx = FX_STEPS.indexOf(Number(state.settings.fxLevel));
+    state.settings.fxLevel = FX_STEPS[(idx + 1) % FX_STEPS.length];
+    saveState();
+    applyFxLevel();
+    showToast(state.settings.fxLevel === 0 ? 'Effects Off' : 'Effects ' + state.settings.fxLevel + 'x');
+  };
+  function applyFxLevel() {
+    const lv = Number(state.settings.fxLevel);
+    document.body.classList.toggle('fx-on', lv > 0);
+    document.getElementById('fxPill').classList.toggle('active', lv > 0);
+    document.getElementById('fxNum').textContent = lv === 0 ? 'Off' : (lv + 'x');
+    rebuildParticles(lv);
+  }
+
+  // NUMERIC EFFORT (1x..10x)
+  window.toggleEffortPopover = function(e) {
+    e.stopPropagation();
+    document.getElementById('effortPopover').classList.toggle('open');
+  };
+  window.setEffortNum = function(v) {
+    state.settings.effortLevel = Math.max(1, Math.min(10, Number(v) || 10));
+    saveState();
+    document.getElementById('effortNum').textContent = state.settings.effortLevel + 'x';
+    document.getElementById('effortPopVal').textContent = state.settings.effortLevel + 'x';
+    document.getElementById('effortSlider').value = state.settings.effortLevel;
+    document.querySelectorAll('#effortGrid .effort-opt').forEach(b => b.classList.toggle('active', Number(b.dataset.v) === state.settings.effortLevel));
+  };
+  document.addEventListener('click', (e) => {
+    const pop = document.getElementById('effortPopover');
+    if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('#effortPill')) pop.classList.remove('open');
+  });
+
+  // PERSIAN RTL LOCALIZATION
+  window.toggleRtl = function() {
+    state.settings.uiRtl = !state.settings.uiRtl;
+    saveState();
+    applyLocalization();
+    updateTopBar();
+    renderSidebars();
+    renderActiveChat();
+  };
+  function applyLocalization() {
+    const rtl = !!state.settings.uiRtl;
+    document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+    document.documentElement.lang = rtl ? 'fa' : 'en';
+    document.getElementById('rtlBtn').textContent = rtl ? 'EN' : 'FA';
+    document.getElementById('rtlBtn').classList.toggle('ok', rtl);
+    const sw = document.getElementById('rtlSwitch');
+    if (sw) sw.classList.toggle('on', rtl);
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.getElementById('newChatLbl').textContent = currentView === 'simple' ? t('newSimple') : t('newChat');
+    document.getElementById('chatInput').placeholder = currentView === 'simple' ? t('phSimple') : t('phHarness');
+  }
+
+  // COMPOSER INPUT & SLASH MENU
+  window.onComposerInput = function(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(155, el.scrollHeight) + 'px';
+    updateSendBtn();
+    const menu = document.getElementById('slashMenu');
+    if (currentView === 'harness' && el.value.startsWith('/') && !el.value.includes(' ')) {
+      const m = SLASH_CMDS.filter(s => s.cmd.startsWith(el.value.toLowerCase()));
+      if (m.length) {
+        menu.innerHTML = m.map(s => '<div class="slash-item" onclick="pickSlash(\'' + s.cmd + '\')"><span style="font-family:var(--font-mono);font-weight:600;">' + s.cmd + '</span><span style="color:var(--text-muted);">' + esc(s.desc) + '</span></div>').join('');
+        menu.classList.add('open'); return;
+      }
+    }
+    menu.classList.remove('open');
+  };
+  window.pickSlash = function(cmd) {
+    document.getElementById('slashMenu').classList.remove('open');
+    const inp = document.getElementById('chatInput');
+    if (['/diff', '/export', '/clear'].includes(cmd)) { inp.value = ''; runSlashCommand(cmd); return; }
+    inp.value = cmd + ' '; onComposerInput(inp); inp.focus();
+  };
+  window.handleInputKey = function(e) {
+    if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 980) { e.preventDefault(); handleSendOrStop(); }
+  };
+  window.usePrompt = function(txt) {
+    const inp = document.getElementById('chatInput'); inp.value = txt; onComposerInput(inp); handleSendOrStop();
+  };
+  function updateSendBtn() {
+    const btn = document.getElementById('sendBtn');
+    const hasTxt = document.getElementById('chatInput').value.trim().length > 0 || pendingFiles.length > 0;
+    btn.classList.toggle('stop', isGenerating);
+    btn.classList.toggle('dim', !isGenerating && !hasTxt);
+    document.getElementById('sendSvg').innerHTML = isGenerating
+      ? '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>'
+      : '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/>';
+  }
+  window.handleChatFileAttach = function(e) {
+    Array.from(e.target.files || []).forEach(f => {
+      const r = new FileReader();
+      if (f.type.startsWith('image/')) { r.onload = () => { pendingFiles.push({ type: 'image', name: f.name, mime: f.type, dataUrl: r.result }); renderPendingFiles(); }; r.readAsDataURL(f); }
+      else { r.onload = () => { pendingFiles.push({ type: 'text', name: f.name, content: String(r.result || '').slice(0, 35000) }); renderPendingFiles(); }; r.readAsText(f); }
+    });
+    e.target.value = '';
+  };
+  function renderPendingFiles() {
+    document.getElementById('pendingFilesBar').innerHTML = pendingFiles.map((f, i) => '<span class="mini-pill">' + esc(f.name) + ' <b onclick="removeAtt(' + i + ')" style="cursor:pointer;">✕</b></span>').join('');
+    updateSendBtn();
+  }
+  window.removeAtt = function(i) { pendingFiles.splice(i, 1); renderPendingFiles(); };
+
+  // =========================================================================
+  // SETTINGS MODAL (WITH AUTO-SAVE ON FETCH & MODEL SELECT!)
+  // =========================================================================
+  window.openSettingsModal = function() {
+    const s = state.settings;
+    document.getElementById('provSelect').value = s.provider;
+    document.getElementById('apiKeyInp').value = s.apiKey || '';
+    document.getElementById('baseUrlInp').value = s.baseUrl || PROVIDERS[s.provider].baseUrl;
+    document.getElementById('modelInp').value = s.customModel || '';
+    document.getElementById('tempSlider').value = s.temperature;
+    document.getElementById('tempLbl').textContent = s.temperature;
+    document.getElementById('stepsSlider').value = s.maxSteps;
+    document.getElementById('stepsLbl').textContent = s.maxSteps;
+    document.getElementById('apiTestStatus').className = 'status-box';
+    document.getElementById('fetchedModelsList').innerHTML = '';
+    document.getElementById('baseUrlWrap').style.display = s.provider === 'google' ? 'none' : 'block';
+    detectLocalBridge();
+    document.getElementById('settingsModal').classList.add('open');
+  };
+
+  window.onProviderSelectChange = function() {
+    const p = document.getElementById('provSelect').value;
+    document.getElementById('baseUrlInp').value = PROVIDERS[p].baseUrl;
+    document.getElementById('baseUrlWrap').style.display = p === 'google' ? 'none' : 'block';
+  };
+
+  window.autoDetectKey = function(val) {
+    const k = (val || '').trim();
+    let d = null;
+    if (k.startsWith('nvapi-')) d = 'nvidia';
+    else if (k.startsWith('AIza')) d = 'google';
+    else if (k.startsWith('sk-or-')) d = 'openrouter';
+    else if (k.startsWith('gsk_')) d = 'groq';
+    else if (k.startsWith('sk-ant-')) d = 'anthropic';
+    else if (k.startsWith('xai-')) d = 'xai';
+    if (d && document.getElementById('provSelect').value !== d) {
+      document.getElementById('provSelect').value = d;
+      document.getElementById('baseUrlInp').value = PROVIDERS[d].baseUrl;
+      document.getElementById('baseUrlWrap').style.display = d === 'google' ? 'none' : 'block';
+      showToast('Detected ' + PROVIDERS[d].name);
+    }
+  };
+
+  window.testAndFetchModels = async function() {
+    const p = document.getElementById('provSelect').value;
+    const key = document.getElementById('apiKeyInp').value.trim();
+    const base = document.getElementById('baseUrlInp').value.trim() || PROVIDERS[p].baseUrl;
+    const st = document.getElementById('apiTestStatus');
+    const listEl = document.getElementById('fetchedModelsList');
+    st.className = 'status-box show'; st.textContent = 'Connecting to ' + PROVIDERS[p].name + '...';
+    listEl.innerHTML = '';
+
+    try {
+      const models = await fetchProviderModels(p, key, base);
+      if (!models.length) throw new Error('Connected, but no chat models returned.');
+      st.className = 'status-box show ok';
+      st.textContent = '✓ Connected! Found ' + models.length + ' model(s). Tap one to select & save:';
+
+      // Auto-save provider + key + url immediately on connection success
+      state.settings.provider = p;
+      state.settings.apiKey = key;
+      state.settings.baseUrl = base;
+      if (!document.getElementById('modelInp').value.trim()) {
+        document.getElementById('modelInp').value = models[0];
+        state.settings.customModel = models[0];
+      }
+      saveState(); updateTopBar();
+
+      const curM = document.getElementById('modelInp').value.trim();
+      listEl.innerHTML = models.slice(0, 30).map(m =>
+        '<button class="model-chip' + (m === curM ? ' sel' : '') + '" data-m="' + esc(m) + '" onclick="pickFetchedModel(this)">' +
+        '<span>' + esc(m) + '</span><span>' + (m === curM ? '✓' : '') + '</span></button>'
+      ).join('');
+    } catch (e) {
+      st.className = 'status-box show err';
+      st.textContent = 'Failed: ' + (e.message || String(e));
+    }
+  };
+
+  window.pickFetchedModel = function(btn) {
+    const m = btn.dataset.m;
+    document.getElementById('modelInp').value = m;
+    document.querySelectorAll('#fetchedModelsList .model-chip').forEach(b => {
+      const sel = b.dataset.m === m;
+      b.classList.toggle('sel', sel);
+      b.lastElementChild.textContent = sel ? '✓' : '';
+    });
+    // Auto-save immediately!
+    state.settings.provider = document.getElementById('provSelect').value;
+    state.settings.apiKey = document.getElementById('apiKeyInp').value.trim();
+    state.settings.baseUrl = document.getElementById('baseUrlInp').value.trim() || PROVIDERS[state.settings.provider].baseUrl;
+    state.settings.customModel = m;
+    state.settings.activeGoogleModel = '';
+    saveState(); updateTopBar();
+    showToast('Saved model: ' + m);
+  };
+
+  window.saveSettingsModal = function() {
+    state.settings.provider = document.getElementById('provSelect').value;
+    state.settings.apiKey = document.getElementById('apiKeyInp').value.trim();
+    state.settings.baseUrl = document.getElementById('baseUrlInp').value.trim() || PROVIDERS[state.settings.provider].baseUrl;
+    state.settings.customModel = document.getElementById('modelInp').value.trim();
+    state.settings.temperature = parseFloat(document.getElementById('tempSlider').value);
+    state.settings.maxSteps = parseInt(document.getElementById('stepsSlider').value, 10) || 8;
+    state.settings.activeGoogleModel = '';
+    saveState(); updateTopBar(); closeModal('settingsModal');
+    showToast('Settings saved');
+  };
+
+  window.resetAllData = function() {
+    if (!confirm('Reset all local data?')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    state = defaultState(); activeChatId = null; activeSimpleChatId = null; activeProjectId = null;
+    closeModal('settingsModal'); initApp(); showToast('Reset complete');
+  };
+
+  // =========================================================================
+  // IDE FILES, PREVIEW, MONO.MD, DIFF, TERMINAL, PAGES
+  // =========================================================================
+  function renderWorkspaceFiles() {
+    const files = getActiveScope().files || {};
+    const paths = Object.keys(files).sort();
+    if (!paths.length) { activeFilePath = ''; document.getElementById('wsFileList').innerHTML = ''; document.getElementById('wsEditor').value = ''; return; }
+    if (!activeFilePath || !(activeFilePath in files)) activeFilePath = paths[0];
+    document.getElementById('wsFileList').innerHTML = paths.map(p =>
+      '<div class="file-row' + (p === activeFilePath ? ' active' : '') + '" onclick="selectWsFile(\'' + esc(p).replace(/'/g, "\\'") + '\')">' +
+      '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;">' + esc(p) + '</span>' +
+      '<button class="act-mini del" onclick="event.stopPropagation();delWsFile(\'' + esc(p).replace(/'/g, "\\'") + '\')">✕</button></div>'
+    ).join('');
+    document.getElementById('wsEditor').value = files[activeFilePath] || '';
+    document.getElementById('edFileLabel').textContent = activeFilePath;
+    runActiveFileLint(true);
+  }
+  window.selectWsFile = function(p) { activeFilePath = p; renderWorkspaceFiles(); };
+  window.createWorkspaceFilePrompt = function() {
+    const p = prompt('New file path:', 'module.js'); if (!p || !p.trim()) return;
+    const clean = p.trim().replace(/^\/+/, '');
+    getActiveScope().files[clean] = getActiveScope().files[clean] || '';
+    activeFilePath = clean; saveState(); renderWorkspaceFiles();
+  };
+  window.delWsFile = function(p) {
+    if (!confirm('Delete ' + p + '?')) return;
+    delete getActiveScope().files[p]; saveState(); renderWorkspaceFiles();
+  };
+  window.handleWorkspaceUpload = function(e) {
+    Array.from(e.target.files || []).forEach(f => {
+      const r = new FileReader(); r.onload = () => { getActiveScope().files[f.name] = String(r.result || ''); activeFilePath = f.name; saveState(); renderWorkspaceFiles(); };
+      r.readAsText(f);
+    });
+    e.target.value = '';
+  };
+  window.onEditorInput = function() {
+    if (!activeFilePath) return;
+    getActiveScope().files[activeFilePath] = document.getElementById('wsEditor').value;
+    saveState();
+  };
+  window.handleEditorKeydown = function(e) {
+    if (e.key === 'Tab') { e.preventDefault(); const el = e.target, s = el.selectionStart; el.value = el.value.slice(0, s) + '  ' + el.value.slice(el.selectionEnd); el.selectionStart = el.selectionEnd = s + 2; onEditorInput(); }
+  };
+  window.runActiveFileLint = function(silent) {
+    const el = document.getElementById('edLintStatus');
+    if (!activeFilePath) { el.textContent = 'Ready'; return; }
+    const res = lintFile(activeFilePath, getActiveScope().files[activeFilePath] || '');
+    el.textContent = res.ok ? 'Lint OK' : res.errors[0];
+    el.style.color = res.ok ? 'var(--ok)' : 'var(--err)';
+    if (!silent) showToast(res.ok ? 'No syntax errors' : res.errors[0]);
+  };
+  window.copyActiveFile = function() { copyText(document.getElementById('wsEditor').value); };
+
+  function loadKnowledge() {
+    const s = getActiveScope();
+    document.getElementById('kInstructions').value = s.instructions || '';
+    document.getElementById('kNotes').value = s.notes || '';
+  }
+  window.saveKnowledge = function() {
+    const s = getActiveScope();
+    s.instructions = document.getElementById('kInstructions').value;
+    s.notes = document.getElementById('kNotes').value;
+    saveState();
+  };
+
+  window.runLivePreview = function(asPromise) {
+    consoleLogs = []; renderConsoleLogs();
+    const files = getActiveScope().files || {};
+    const htmlKey = Object.keys(files).find(k => k.toLowerCase() === 'index.html') || Object.keys(files).find(k => k.endsWith('.html'));
+    let html = htmlKey ? String(files[htmlKey]) : '<body style="background:#050506;color:#ececef;font-family:sans-serif;padding:24px;">No index.html</body>';
+    html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (f, h) => files[h.replace(/^\.\//, '')] !== undefined ? '<style>' + files[h.replace(/^\.\//, '')] + '</style>' : f);
+    html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*>\s*<\/script>/gi, (f, s) => files[s.replace(/^\.\//, '')] !== undefined ? '<script>' + files[s.replace(/^\.\//, '')] + '<\/script>' : f);
+    const cap = '<script>(function(){function s(l,a){try{parent.postMessage({__mc:1,level:l,text:a.map(String).join(" ")},"*");}catch(e){}}["log","warn","error"].forEach(function(lv){var o=console[lv];console[lv]=function(){s(lv,Array.prototype.slice.call(arguments));if(o)o.apply(console,arguments);};});window.addEventListener("error",function(e){s("error",[e.message]);});})();<\/script>';
+    document.getElementById('previewFrame').srcdoc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + cap) : cap + html;
+    if (asPromise) return new Promise(r => setTimeout(() => r(consoleLogs.slice()), 650));
+  };
+  window.addEventListener('message', ev => { if (ev.data && ev.data.__mc) { consoleLogs.push(ev.data); renderConsoleLogs(); } });
+  function renderConsoleLogs() {
+    const errs = consoleLogs.filter(x => x.level === 'error').length;
+    document.getElementById('sendErrBtn').style.display = errs ? 'inline-flex' : 'none';
+    document.getElementById('consoleBox').innerHTML = consoleLogs.map(x => '<div style="color:' + (x.level === 'error' ? 'var(--err)' : x.level === 'warn' ? 'var(--warn)' : 'var(--text-secondary)') + ';">[' + x.level + '] ' + esc(x.text) + '</div>').join('');
+  }
+  window.clearConsoleLogs = function() { consoleLogs = []; renderConsoleLogs(); };
+  window.sendConsoleErrors = function() {
+    const txt = consoleLogs.filter(x => x.level === 'error').map(x => x.text).join('\n');
+    if (txt) { closeMobileDrawers(); usePrompt('Fix these preview runtime errors:\n' + txt); }
+  };
+
+  window.openDiffModal = function() {
+    const scope = getActiveScope(), cps = scope.checkpoints || [];
+    const body = document.getElementById('diffBody');
+    if (!cps.length) { body.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">No checkpoints recorded yet.</div>'; }
+    else {
+      const base = cps[cps.length - 1].files || {}, cur = scope.files || {};
+      const all = Array.from(new Set([...Object.keys(base), ...Object.keys(cur)])).sort();
+      const blocks = all.filter(p => (base[p] || '') !== (cur[p] || '')).map(p =>
+        '<div class="tool-card open"><div class="tool-head"><span class="tool-badge">DIFF</span><span>' + esc(p) + '</span></div><div class="tool-body">' + renderDiffHtml(computeDiff(base[p] || '', cur[p] || '')) + '</div></div>'
+      );
+      body.innerHTML = blocks.length ? blocks.join('') : '<div style="color:var(--text-muted);font-size:13px;">Workspace matches latest checkpoint.</div>';
+    }
+    document.getElementById('diffModal').classList.add('open');
+  };
+  window.restoreCheckpointById = function(id) {
+    const scope = getActiveScope(), cp = (scope.checkpoints || []).find(x => x.id === id);
+    if (!cp || !confirm('Restore checkpoint?')) return;
+    scope.files = JSON.parse(JSON.stringify(cp.files)); saveState(); renderWorkspaceFiles(); showToast('Restored checkpoint');
+  };
+  window.restoreLatestCheckpoint = function() {
+    const cps = getActiveScope().checkpoints || [];
+    if (cps.length) { restoreCheckpointById(cps[cps.length - 1].id); closeModal('diffModal'); }
+  };
+
+  window.connectBridge = function() { detectLocalBridge(); };
+  window.runManualCmd = async function() {
+    const inp = document.getElementById('termCmdInp'), cmd = inp.value.trim(); if (!cmd) return;
+    inp.value = '';
+    const out = document.getElementById('termOutput');
+    out.textContent += '\n$ ' + cmd + '\n';
+    try {
+      const res = await monoHttp({ url: getBridgeBase() + '/exec', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: { cmd } });
+      const d = JSON.parse(res.text);
+      out.textContent += (d.stdout || '') + (d.stderr ? '\n' + d.stderr : '') + '\n[exit ' + d.exitCode + ']\n';
+    } catch (e) {
+      out.textContent += 'Bridge not connected (' + e.message + ')\n';
+    }
+    out.scrollTop = out.scrollHeight;
+  };
+
+  // PROJECTS / LIBRARY / PLUGINS / SEARCH MODALS
+  function renderProjectsGrid() {
+    document.getElementById('projectsGrid').innerHTML = state.projects.map(p =>
+      '<div class="glass-card" style="cursor:pointer;" onclick="enterProject(\'' + p.id + '\')">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><strong dir="auto">' + (p.starred ? '★ ' : '') + esc(p.name) + '</strong>' +
+      '<div style="display:flex;gap:3px;"><button class="act-mini" onclick="event.stopPropagation();openProjectModal(\'' + p.id + '\')">✎</button><button class="act-mini del" onclick="event.stopPropagation();deleteProject(\'' + p.id + '\')">✕</button></div></div>' +
+      '<div style="font-size:12.2px;color:var(--text-secondary);" dir="auto">' + esc(p.desc || 'Isolated project workspace') + '</div>' +
+      '<div style="font-size:11px;color:var(--text-muted);margin-top:auto;">' + Object.keys(p.files || {}).length + ' files</div></div>'
+    ).join('');
+  }
+  window.openProjectModal = function(id) {
+    editingProjectId = id || null;
+    const p = id ? state.projects.find(x => x.id === id) : null;
+    document.getElementById('projModalTitle').textContent = p ? 'Edit Project' : 'New Project';
+    document.getElementById('projNameInp').value = p ? p.name : '';
+    document.getElementById('projDescInp').value = p ? (p.desc || '') : '';
+    document.getElementById('projInstrInp').value = p ? (p.instructions || '') : 'Keep code modular and clean.';
+    document.getElementById('projectModal').classList.add('open');
+  };
+  window.saveProjectModal = function() {
+    const name = document.getElementById('projNameInp').value.trim(); if (!name) return;
+    const desc = document.getElementById('projDescInp').value.trim();
+    const instructions = document.getElementById('projInstrInp').value.trim();
+    if (editingProjectId) {
+      const p = state.projects.find(x => x.id === editingProjectId);
+      if (p) { p.name = name; p.desc = desc; p.instructions = instructions; }
+    } else {
+      const np = { id: uid('proj'), name, desc, instructions, notes: '', files: starterFiles(), checkpoints: [], starred: false, updatedAt: Date.now() };
+      state.projects.unshift(np); activeProjectId = np.id;
+    }
+    saveState(); closeModal('projectModal'); renderSidebars(); renderProjectsGrid();
+    if (activeProjectId) enterProject(activeProjectId);
+  };
+  window.deleteProject = function(id) {
+    if (!confirm('Delete this project?')) return;
+    state.projects = state.projects.filter(x => x.id !== id);
+    state.chats = state.chats.filter(x => x.projectId !== id);
+    if (activeProjectId === id) activeProjectId = null;
+    saveState(); renderSidebars(); renderProjectsGrid(); updateProjectTopBar();
+  };
+
+  function renderLibraryGrid() {
+    const el = document.getElementById('libraryGrid');
+    el.innerHTML = state.library.length ? state.library.map((x, i) =>
+      '<div class="glass-card"><div style="display:flex;justify-content:space-between;"><strong dir="auto">' + esc(x.title) + '</strong><button class="act-mini del" onclick="delLib(' + i + ')">✕</button></div>' +
+      '<div style="font-size:12px;color:var(--text-secondary);" dir="auto">' + esc(x.content.slice(0, 200)) + '</div>' +
+      '<button class="mini-pill" style="align-self:flex-start;" onclick="copyLib(' + i + ')">Copy</button></div>'
+    ).join('') : '<div style="color:var(--text-muted);font-size:13px;">No saved items yet. Tap Save on any reply.</div>';
+  }
+  window.delLib = function(i) { state.library.splice(i, 1); saveState(); renderLibraryGrid(); };
+  window.copyLib = function(i) { if (state.library[i]) copyText(state.library[i].content); };
+
+  function renderPluginsGrid() {
+    document.getElementById('pluginsGrid').innerHTML = PLUGINS.map(p =>
+      '<div class="glass-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + esc(p.name) + '</strong>' +
+      '<div class="switch' + (state.plugins[p.id] ? ' on' : '') + '" onclick="togglePlug(\'' + p.id + '\')"></div></div>' +
+      '<div style="font-size:12.2px;color:var(--text-secondary);">' + esc(p.desc) + '</div></div>'
+    ).join('');
+  }
+  window.togglePlug = function(id) { state.plugins[id] = !state.plugins[id]; saveState(); renderPluginsGrid(); };
+
+  window.openSearchModal = function() { document.getElementById('searchModal').classList.add('open'); document.getElementById('searchInp').value = ''; renderSearchResults(); setTimeout(() => document.getElementById('searchInp').focus(), 40); };
+  window.renderSearchResults = function() {
+    const q = document.getElementById('searchInp').value.trim().toLowerCase();
+    const out = [];
+    state.projects.forEach(p => { if (!q || p.name.toLowerCase().includes(q)) out.push('<div class="sb-item" onclick="closeModal(\'searchModal\');enterProject(\'' + p.id + '\')"><span class="nav-badge" style="margin:0;">Proj</span><span class="sb-item-title">' + esc(p.name) + '</span></div>'); });
+    state.chats.forEach(c => { if (!q || c.title.toLowerCase().includes(q)) out.push('<div class="sb-item" onclick="closeModal(\'searchModal\');openChat(\'' + c.id + '\',false)"><span class="nav-badge" style="margin:0;">Chat</span><span class="sb-item-title">' + esc(c.title) + '</span></div>'); });
+    state.simpleChats.forEach(c => { if (!q || c.title.toLowerCase().includes(q)) out.push('<div class="sb-item" onclick="closeModal(\'searchModal\');openChat(\'' + c.id + '\',true)"><span class="nav-badge" style="margin:0;">Simple</span><span class="sb-item-title">' + esc(c.title) + '</span></div>'); });
+    document.getElementById('searchRes').innerHTML = out.join('') || '<div style="color:var(--text-muted);font-size:12px;">No matches.</div>';
+  };
+
+  window.closeModal = function(id) { document.getElementById(id).classList.remove('open'); };
+  window.overlayClose = function(e, id) { if (e.target.id === id) closeModal(id); };
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearchModal(); }
+    else if (e.key === 'Escape') { document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')); }
+  });
+
+  // ANDROID HARDWARE BACK BUTTON HOOK
+  window.handleAndroidBack = function() {
+    const modal = document.querySelector('.modal-overlay.open');
+    if (modal) { modal.classList.remove('open'); return true; }
+    if (document.getElementById('sidebar').classList.contains('mobile-open') || document.getElementById('idePane').classList.contains('mobile-open')) {
+      closeMobileDrawers(); return true;
+    }
+    if (currentView === 'simple' && activeSimpleChatId) { activeSimpleChatId = null; renderActiveChat(); updateTopBar(); return true; }
+    if (currentView === 'harness' && activeChatId) { activeChatId = null; renderActiveChat(); updateTopBar(); return true; }
+    if (currentView !== 'harness') { switchView('harness'); return true; }
+    if (activeProjectId) { activeProjectId = null; updateProjectTopBar(); renderActiveChat(); return true; }
+    return false;
+  };
+
+  // NUMERIC AMBIENT PARTICLE ENGINE (Off / 1x..10x)
+  let dots = [];
+  function rebuildParticles(level) {
+    const count = level === 0 ? 0 : Math.min(120, Math.round(level * 12));
+    const speed = 0.00014 * (0.65 + level * 0.22);
+    dots = Array.from({ length: count }, () => ({
+      x: Math.random(), y: Math.random(),
+      vx: (Math.random() - 0.5) * speed,
+      vy: (Math.random() - 0.5) * speed,
+      r: 0.75 + Math.random() * 1.35,
+      a: Math.min(0.32, 0.07 + Math.random() * 0.12 + level * 0.01)
+    }));
+  }
+  function initParticles() {
+    const cv = document.getElementById('fxCanvas');
+    const ctx = cv.getContext('2d');
+    let w = 0, h = 0;
+    const resize = () => { w = cv.width = window.innerWidth; h = cv.height = window.innerHeight; };
+    window.addEventListener('resize', resize); resize();
+    (function loop() {
+      ctx.clearRect(0, 0, w, h);
+      if (state.settings.fxLevel > 0) {
+        for (const d of dots) {
+          d.x = (d.x + d.vx + 1) % 1;
+          d.y = (d.y + d.vy + 1) % 1;
+          ctx.beginPath();
+          ctx.arc(d.x * w, d.y * h, d.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(226,226,238,' + d.a + ')';
+          ctx.fill();
+        }
+      }
+      requestAnimationFrame(loop);
+    })();
+  }
+
+  function initApp() {
+    setHarnessMode(state.settings.harnessMode || 'agent');
+    setSimplePersona(state.settings.simplePersona || 'general');
+    document.getElementById('autoRunPill').classList.toggle('active', !!state.settings.autoRun);
+    document.getElementById('autoRunPill').textContent = (state.settings.autoRun ? '● ' : '○ ') + 'Auto';
+    document.getElementById('thinkingPill').classList.toggle('active', !!state.settings.thinking);
+    document.getElementById('thinkingPill').textContent = (state.settings.thinking ? '● ' : '○ ') + 'Think';
+    setEffortNum(state.settings.effortLevel || 10);
+    applyFxLevel();
+    applyLocalization();
+    updateTopBar();
+    updateProjectTopBar();
+    renderSidebars();
+    renderWorkspaceFiles();
+    loadKnowledge();
+    renderActiveChat();
+    detectLocalBridge();
+    setTimeout(() => document.getElementById('splash').classList.add('hide'), 1220);
+  }
+
+  initParticles();
+  initApp();
+})();
+</script>
+</body>
+</html>
