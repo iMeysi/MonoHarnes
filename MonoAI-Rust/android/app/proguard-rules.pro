@@ -1,0 +1,1 @@
+-keep class com.monoai.rust.RustBridge { *; }
