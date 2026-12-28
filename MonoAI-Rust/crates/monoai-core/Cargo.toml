@@ -1,0 +1,16 @@
+[package]
+name = "monoai-core"
+version = "3.0.0"
+edition = "2021"
+
+[lib]
+name = "monoai_core"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ureq = { version = "2.10", default-features = false, features = ["tls"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
