@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="mono_bg">#F1F3F7</color>
-    <color name="mono_surface">#FFFFFF</color>
-    <color name="mono_obsidian">#121620</color>
-    <color name="mono_accent">#4F67FF</color>
-</resources>
